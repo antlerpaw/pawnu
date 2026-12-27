@@ -118,16 +118,70 @@ check "touch -c does not create" "missing" "$([ -e never.txt ] && echo present |
 
 # multicall dispatch via symlink names
 mkdir bin
-for t in cat ls cp mv rm mkdir echo pwd touch head tail wc; do
+for t in cat ls cp mv rm mkdir echo pwd touch head tail wc grep sed awk find sort uniq cut tr; do
     ln -s "$PAWNU" "bin/$t"
 done
 check "symlink echo" "via symlink" "$(./bin/echo via symlink)"
 check "symlink cat" "alpha" "$(./bin/cat lines.txt | ./bin/head -n 1)"
-check "pawnu --list count" "12" "$("$PAWNU" --list | wc -l | tr -d ' ')"
+check "pawnu --list count" "20" "$("$PAWNU" --list | wc -l | tr -d ' ')"
 "$PAWNU" nosuchtool 2>/dev/null; check_rc "unknown tool" 2 $?
-check "tool --version" "cat (PawNU) 0.1.0" "$("$PAWNU" cat --version)"
+check "tool --version" "cat (PawNU) 0.2.0" "$("$PAWNU" cat --version)"
 "$PAWNU" cat --help >/dev/null; check_rc "tool --help" 0 $?
 "$PAWNU" cp only-one 2>/dev/null; check_rc "cp needs two operands" 2 $?
+
+# grep / sed / awk / find / sort / uniq / cut / tr
+check "grep match" "beta" "$("$PAWNU" grep beta lines.txt)"
+check "grep -n" "2:beta" "$("$PAWNU" grep -n beta lines.txt)"
+check "grep -v count" "3" "$("$PAWNU" grep -vc beta lines.txt)"
+check "grep -i" "beta" "$(printf 'BETA\n' | "$PAWNU" grep -i beta | "$PAWNU" tr A-Z a-z)"
+"$PAWNU" grep zzz lines.txt >/dev/null; check_rc "grep no match rc1" 1 $?
+"$PAWNU" grep beta missing.txt >/dev/null 2>&1; check_rc "grep missing rc2" 2 $?
+check "grep -r" "lines.txt" "$("$PAWNU" grep -rl alpha a | "$PAWNU" head -n 1 | "$PAWNU" cut -d/ -f2)"
+check "sed substitute global" "baz baz" "$(printf 'foo foo\n' | "$PAWNU" sed 's/foo/baz/g')"
+check "sed -n address" "beta" "$("$PAWNU" sed -n '2p' lines.txt)"
+check "sed range delete" "alpha" "$("$PAWNU" sed '2,4d' lines.txt)"
+check "sed regex delete" "alpha
+gamma
+delta" "$("$PAWNU" sed '/beta/d' lines.txt)"
+check "sed -E groups" "1a 2b" "$(printf 'a1 b2\n' | "$PAWNU" sed -E 's/([a-z])([0-9])/\2\1/g')"
+printf 'edit me\n' > edit.txt
+"$PAWNU" sed -i 's/edit/edited/' edit.txt
+check "sed -i" "edited me" "$("$PAWNU" cat edit.txt)"
+"$PAWNU" sed 'bogus' lines.txt >/dev/null 2>&1; check_rc "sed bad script rc2" 2 $?
+check "awk fields" "y 1
+q 2" "$(printf 'x y\np q\n' | "$PAWNU" awk '{print $2, NR}')"
+check "awk -F sum END" "3" "$(printf 'a:1\nb:2\n' | "$PAWNU" awk -F: '{s+=$2} END {print s}')"
+check "awk pattern compare" "bar" "$(printf 'foo 5\nbar 15\n' | "$PAWNU" awk '$2 > 10 {print $1}')"
+check "awk regex rule" "2: bar" "$(printf 'foo\nbar\n' | "$PAWNU" awk '/bar/ {print NR": "$0}')"
+check "awk BEGIN END" "start
+x
+end" "$(printf 'x\n' | "$PAWNU" awk 'BEGIN {print "start"} {print} END {print "end"}')"
+check "sort" "alpha
+beta
+delta
+gamma" "$("$PAWNU" sort lines.txt | "$PAWNU" tr '\n' ' ' | "$PAWNU" cut -c1-22 | "$PAWNU" tr ' ' '\n')"
+check "sort -n" "2 y
+10 x" "$(printf '10 x\n2 y\n' | "$PAWNU" sort -n)"
+check "sort -ru" "b
+a" "$(printf 'a\nb\na\n' | "$PAWNU" sort -ru)"
+check "uniq -c" "      2 a
+      1 b" "$(printf 'a\na\nb\n' | "$PAWNU" uniq -c)"
+check "uniq -d" "a" "$(printf 'a\na\nb\n' | "$PAWNU" uniq -d)"
+check "uniq -u" "b" "$(printf 'a\na\nb\n' | "$PAWNU" uniq -u)"
+check "cut -f" "b" "$(printf 'a:b:c\n' | "$PAWNU" cut -d: -f2)"
+check "cut -f range" "a:c" "$(printf 'a:b:c\n' | "$PAWNU" cut -d: -f1,3)"
+check "cut -c" "bcd" "$(printf 'abcdef\n' | "$PAWNU" cut -c2-4)"
+check "cut -s suppress" "" "$(printf 'nodelim\n' | "$PAWNU" cut -d: -f1 -s)"
+check "tr case" "ABC" "$(printf 'abc\n' | "$PAWNU" tr a-z A-Z)"
+check "tr -d digits" "hello" "$(printf 'hello123\n' | "$PAWNU" tr -d '[:digit:]')"
+check "tr -s squeeze" "aba" "$(printf 'aabbaa\n' | "$PAWNU" tr -s ab)"
+check "find -name" "a/lines.txt" "$("$PAWNU" find a -name 'lines.txt')"
+check "find -type d" "a/b" "$("$PAWNU" find a -type d -name b)"
+check "find -maxdepth" "a" "$("$PAWNU" find a -maxdepth 0)"
+"$PAWNU" find missing-dir >/dev/null 2>&1; check_rc "find missing rc1" 1 $?
+check "symlink grep" "beta" "$(./bin/grep beta lines.txt)"
+check "symlink awk" "alpha" "$(./bin/awk 'NR==1 {print $1}' lines.txt)"
+
 
 printf 'pawnu tests: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

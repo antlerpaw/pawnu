@@ -10,7 +10,8 @@ Paw Shell (`antlerpaw/paw-shell`) already ships `pwd` and `echo`
 as builtins, plus `cd export unset alias unalias history help
 exit jobs fg bg wait type set true false pawlang version`.
 Everything else a shell session needs - `cat ls cp mv rm mkdir
-touch head tail wc` - lives here as standalone tools, so they
+touch head tail wc grep sed awk find tr` - lives
+here as standalone tools, so they
 also work outside Paw Shell. The long road is a PawLang rewrite
 with parity tests, piece by piece, never faked.
 
@@ -42,6 +43,14 @@ tool catalog.
 | `head` | `-n N`, `-n -N` (all but last N), `-c N`, `-N`, headers for many files |
 | `tail` | `-n N`, `-n +N` (from line N), `-c N`, `-N`, headers for many files |
 | `wc` | `-l -w -c -m` (UTF-8 code points), stdin, totals |
+| `grep` | `-i -v -n -c -l -q -F -E -w -r`, `-e PATTERN`, exit 1 on no match, 2 on error |
+| `sed` | `s///` with `g`/`p` flags and `&`/`\1` replacement, `d`, `p`, `q`, line/`$`/regex addresses and ranges, `-n -E -i` |
+| `awk` | original subset: `BEGIN`/`END`, regex and expression patterns, `print`/`printf`, fields `$0..$NF`, `NR`, `NF`, `-F`, `-v`, variables, `+=`, `++`, `length()` |
+| `find` | `-name`, `-path`, `-type f|d|l`, `-maxdepth`, `-empty`, `-print0`, sorted walk |
+| `sort` | `-r -n -f -u`, files or stdin |
+| `uniq` | `-c -d -u -i`, adjacent duplicates |
+| `cut` | `-d DELIM -f LIST`, `-c LIST`, ranges, `-s` |
+| `tr` | ranges, escapes, `[:classes:]`, `-d`, `-s` |
 
 Every tool takes `--help` and `--version`, `--` ends option
 parsing, errors go to stderr as `pawnu: TOOL: PATH: reason`,
@@ -53,29 +62,36 @@ usage error.
 - `head` and `tail` read the whole input into memory; fine for
   everyday files, not yet for multi-gigabyte streams. `cat` and
   `wc` stream in fixed chunks.
+- `awk` is a subset: no user functions, arrays, `if`/`while`
+  statements or `getline` yet. `sed` has no hold space, branching
+  or `a`/`c`/`i` text commands yet. `grep` has no context lines.
 - No `tail -f`, no `ls` colours or column layout, no `cp -a`
   ownership/timestamp preservation, no `touch -t/-d` dates, no
   interactive `-i` prompts anywhere.
 - Missing coreutils, still to write: `arch base32 base64
   basename basenc b2sum chcon chgrp chmod chown chroot cksum
-  comm csplit cut date dd df dir dircolors dirname du env expand
+  comm csplit date dd df dir dircolors dirname du env expand
   expr factor false fmt fold groups hostid id install join kill
   link ln logname md5sum mkfifo mknod mktemp nice nl nohup nproc
   numfmt od paste pathchk pinky pr printenv printf ptx readlink
   realpath rmdir runcon seq sha1sum sha224sum sha256sum sha384sum
-  sha512sum shred shuf sleep sort split stat stdbuf stty sum sync
-  tac tee test timeout tr true truncate tsort tty uname unexpand
-  uniq unlink uptime users vdir who whoami yes` and `[`.
+  sha512sum shred shuf sleep split stat stdbuf stty sum sync
+  tac tee test timeout true truncate tsort tty uname unexpand
+  unlink uptime users vdir who whoami yes` and `[`.
   (`true` and `false` already exist as Paw Shell builtins.)
 
 ## Layout
 
-- `src/pawnu.c` - all twelve tools, original Antler & Paw Labs code.
-- `tests/run.sh` - test suite, 61 checks, runs only the built binary.
+- `src/pawnu.c` - all twenty tools, original Antler & Paw Labs code.
+- `tests/run.sh` - test suite, 99 checks, runs only the built binary.
 - `Makefile` - build, test, install with tool symlinks.
 
 ## News
 
+- 0.2.0: eight original text tools (`grep sed awk find sort uniq
+  cut tr`) join the twelve file tools. Twenty tools in one
+  multicall binary, 99 tests. `awk` and `sed` are honest
+  subsets, not full POSIX implementations yet.
 - 0.1.0: first PawNU. Twelve original tools (`cat ls cp mv rm
   mkdir echo pwd touch head tail wc`) in one multicall C11
   binary, symlink dispatch, 61 tests.
