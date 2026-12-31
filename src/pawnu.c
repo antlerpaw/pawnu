@@ -111,12 +111,39 @@ static void *xrealloc(void *p, size_t n)
     return q;
 }
 
+/* Grow buffers without allowing size_t wraparound. */
+static size_t checked_grow(size_t current, size_t required, size_t item_size)
+{
+    size_t cap = current ? current : 1;
+    if (item_size == 0 || required > SIZE_MAX / item_size) {
+        err_plain("input too large");
+        exit(1);
+    }
+    while (cap < required) {
+        if (cap > SIZE_MAX / 2) {
+            cap = required;
+            break;
+        }
+        cap *= 2;
+    }
+    if (cap > SIZE_MAX / item_size) {
+        err_plain("input too large");
+        exit(1);
+    }
+    return cap;
+}
+
 /* Join dir + name with exactly one slash. Caller frees. */
 static char *join_path(const char *dir, const char *name)
 {
     size_t dl = strlen(dir), nl = strlen(name);
     bool slash = dl > 0 && dir[dl - 1] == '/';
-    char *out = xmalloc(dl + nl + (slash ? 1 : 2));
+    size_t extra = slash ? 1 : 2;
+    if (dl > SIZE_MAX - nl || dl + nl > SIZE_MAX - extra) {
+        err_plain("path too large");
+        exit(1);
+    }
+    char *out = xmalloc(dl + nl + extra);
     memcpy(out, dir, dl);
     if (!slash)
         out[dl++] = '/';
@@ -171,6 +198,10 @@ static int copy_stream(int in_fd, int out_fd)
                     continue;
                 return -1;
             }
+            if (w == 0) {
+                errno = EIO;
+                return -1;
+            }
             off += w;
         }
     }
@@ -183,7 +214,12 @@ static char *read_all(int fd, size_t *out_len)
     char *buf = xmalloc(cap);
     for (;;) {
         if (len == cap) {
-            cap *= 2;
+            if (len == SIZE_MAX) {
+                free(buf);
+                errno = EOVERFLOW;
+                return NULL;
+            }
+            cap = checked_grow(cap, len + 1, 1);
             buf = xrealloc(buf, cap);
         }
         ssize_t r = read(fd, buf + len, cap - len);
@@ -238,7 +274,10 @@ static int tool_cat(int argc, char **argv)
             err_msg(path);
             status = 1;
         }
-        close(fd);
+        if (close(fd) < 0) {
+            err_msg(path);
+            status = 1;
+        }
     }
     if (!any && copy_stream(STDIN_FILENO, STDOUT_FILENO) < 0) {
         err_msg("standard input");
@@ -1332,7 +1371,11 @@ struct lines {
 static void lines_push(struct lines *ls, const char *s)
 {
     if (ls->n == ls->cap) {
-        ls->cap = ls->cap ? ls->cap * 2 : 64;
+        if (ls->n == SIZE_MAX) {
+            err_plain("input too large");
+            exit(1);
+        }
+        ls->cap = checked_grow(ls->cap, ls->n + 1, sizeof *ls->items);
         ls->items = xrealloc(ls->items, ls->cap * sizeof *ls->items);
     }
     ls->items[ls->n++] = xstrdup(s);
@@ -6384,6 +6427,12 @@ static struct diff_op *diff_compute(const struct lines *a,
            strcmp(a->items[n - 1 - suf], b->items[m - 1 - suf]) == 0)
         suf++;
     size_t nn = n - pre - suf, mm = m - pre - suf;
+    if (nn == SIZE_MAX || mm == SIZE_MAX ||
+        nn + 1 > SIZE_MAX / (mm + 1) ||
+        (nn + 1) * (mm + 1) > SIZE_MAX / sizeof(int)) {
+        err_plain("diff input too large");
+        exit(1);
+    }
     int *dp = xmalloc(sizeof(int) * (nn + 1) * (mm + 1));
     #define DP(i, j) dp[(i) * (mm + 1) + (j)]
     for (size_t i = 0; i <= nn; i++) DP(i, mm) = 0;
@@ -7507,16 +7556,26 @@ static unsigned char *read_operands_bytes(struct operands *ops,
         size_t got;
         unsigned char chunk[32768];
         while ((got = fread(chunk, 1, sizeof chunk, f)) > 0) {
+            if (got > SIZE_MAX - len) {
+                err_plain("input too large");
+                free(buf);
+                exit(1);
+            }
             if (len + got > cap) {
-                while (len + got > cap)
-                    cap *= 2;
+                cap = checked_grow(cap, len + got, 1);
                 buf = xrealloc(buf, cap);
             }
             memcpy(buf + len, chunk, got);
             len += got;
         }
-        if (f != stdin)
-            fclose(f);
+        if (ferror(f)) {
+            err_msg(path);
+            *status = 1;
+        }
+        if (f != stdin && fclose(f) != 0) {
+            err_msg(path);
+            *status = 1;
+        }
     }
     *out_len = len;
     return buf;

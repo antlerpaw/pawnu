@@ -49,7 +49,14 @@ delta" "$("$PAWNU" cat lines.txt)"
 check "cat stdin" "piped" "$(printf 'piped\n' | "$PAWNU" cat)"
 check "cat dash stdin" "dash" "$(printf 'dash\n' | "$PAWNU" cat -)"
 "$PAWNU" cat missing.txt 2>/dev/null; check_rc "cat missing fails" 1 $?
+"$PAWNU" cat . >/dev/null 2>&1; check_rc "cat directory read error" 1 $?
 check "cat binary safe" "3" "$(printf 'a\0b' > bin.dat; "$PAWNU" cat bin.dat | wc -c | tr -d ' ')"
+: > empty.dat
+check "cat empty input" "0" "$("$PAWNU" cat empty.dat | wc -c | tr -d ' ')"
+check "cat huge input" "1048576" "$(dd if=/dev/zero bs=65536 count=16 2>/dev/null | "$PAWNU" cat | wc -c | tr -d ' ')"
+# pex i senis: grow the line index across many buffer expansions.
+check "head large input pex i senis" "last" "$(awk 'BEGIN { for (i=0; i<200000; i++) print "x"; print "last" }' | "$PAWNU" tail -n 1)"
+printf x | "$PAWNU" head -n 999999999999999999999 >/dev/null 2>&1; check_rc "head count overflow rejected" 2 $?
 
 # head / tail
 check "head -n 2" "alpha
