@@ -8206,10 +8206,22 @@ static int tool_base64(int argc, char **argv)
             putchar('\n');
     } else {
         int vals[4], vn = 0;
+        bool ended = false;
+        unsigned char *decoded = xmalloc(len ? len : 1);
+        size_t decoded_len = 0;
         for (size_t i = 0; i < len; i++) {
             unsigned char c = data[i];
             if (isspace(c))
                 continue;
+            if (ended) {
+                if (ignore_garbage && c != '=' && !strchr(alpha, c))
+                    continue;
+                err_plain("invalid input");
+                free(decoded);
+                free(data);
+                free(ops.items);
+                return 1;
+            }
             if (c == '=') {
                 vals[vn++] = -1;
             } else {
@@ -8218,6 +8230,7 @@ static int tool_base64(int argc, char **argv)
                     if (ignore_garbage)
                         continue;
                     err_plain("invalid input");
+                    free(decoded);
                     free(data);
                     free(ops.items);
                     return 1;
@@ -8225,28 +8238,39 @@ static int tool_base64(int argc, char **argv)
                 vals[vn++] = (int)(hit - alpha);
             }
             if (vn == 4) {
-                unsigned v = 0;
-                int pads = 0;
-                for (int k = 0; k < 4; k++) {
-                    if (vals[k] < 0) {
-                        pads++;
-                        v <<= 6;
-                    } else {
-                        v = (v << 6) | (unsigned)vals[k];
-                    }
+                int pads = vals[3] < 0 ? (vals[2] < 0 ? 2 : 1) : 0;
+                bool valid = vals[0] >= 0 && vals[1] >= 0 &&
+                    (vals[2] >= 0 || (vals[3] < 0 && pads == 2)) &&
+                    (pads != 2 || (vals[1] & 15) == 0) &&
+                    (pads != 1 || (vals[2] & 3) == 0);
+                if (!valid) {
+                    err_plain("invalid input");
+                    free(decoded);
+                    free(data);
+                    free(ops.items);
+                    return 1;
                 }
-                putchar((int)(v >> 16) & 0xff);
+                unsigned v = ((unsigned)vals[0] << 18) |
+                             ((unsigned)vals[1] << 12) |
+                             ((unsigned)(vals[2] < 0 ? 0 : vals[2]) << 6) |
+                             (unsigned)(vals[3] < 0 ? 0 : vals[3]);
+                decoded[decoded_len++] = (unsigned char)(v >> 16);
                 if (pads < 2)
-                    putchar((int)(v >> 8) & 0xff);
+                    decoded[decoded_len++] = (unsigned char)(v >> 8);
                 if (pads < 1)
-                    putchar((int)v & 0xff);
+                    decoded[decoded_len++] = (unsigned char)v;
+                ended = pads != 0;
                 vn = 0;
             }
         }
         if (vn != 0) {
             err_plain("invalid input length");
             status = 1;
+        } else if (status == 0) {
+            if (fwrite(decoded, 1, decoded_len, stdout) != decoded_len)
+                status = 1;
         }
+        free(decoded);
     }
     free(data);
     free(ops.items);

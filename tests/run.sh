@@ -394,8 +394,18 @@ check "md5sum -c" "abc.txt: OK" "$("$PAWNU" md5sum -c sums.txt)"
 printf 'hello' > hello.txt
 check "base64" "aGVsbG8=" "$("$PAWNU" base64 hello.txt)"
 check "base64 -d" "hello" "$(printf 'aGVsbG8=' | "$PAWNU" base64 -d)"
+check "base64 -d one byte padding" "f" "$(printf 'Zg==' | "$PAWNU" base64 -d)"
+check "base64 -d two byte padding" "fo" "$(printf 'Zm8=' | "$PAWNU" base64 -d)"
+check "base64 -d whitespace" "hello" "$(printf 'aGVs\n bG8=\t' | "$PAWNU" base64 -d)"
 check "base64 wrap off" "aGVsbG8=" "$(printf 'hello' | "$PAWNU" base64 -w 0)"
 printf 'not!base64' | "$PAWNU" base64 -d >/dev/null 2>&1; check_rc "base64 -d invalid" 1 $?
+for bad64 in 'Z=g=' 'Zm=8' 'Zg=A' 'Zg===' 'Zg==YQ==' 'Zh==' 'Zm9=' 'Zg='; do
+    out=$(printf '%s' "$bad64" | "$PAWNU" base64 -d 2>/dev/null)
+    rc=$?
+    check "base64 -d rejects malformed $bad64" "1:" "$rc:$out"
+done
+check "base64 -di skips garbage" "hello" "$(printf 'a!GVs\nbG8=' | "$PAWNU" base64 -di)"
+printf 'aGVsbG8=!' | "$PAWNU" base64 -di >/dev/null 2>&1; check_rc "base64 -di permits trailing garbage" 0 $?
 
 # tar / gzip / gunzip
 mkdir -p tree/sub
