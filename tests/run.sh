@@ -84,6 +84,10 @@ check "tail partial last line" "no-newline" "$("$PAWNU" tail -n 1 partial.txt)"
 # wc
 check "wc default" "      4       4      23 lines.txt" "$("$PAWNU" wc lines.txt)"
 check "wc -l" "      4 lines.txt" "$("$PAWNU" wc -l lines.txt)"
+printf 'short\nlonger\nlast' > wc-lines.txt
+check "wc -L" "      6 wc-lines.txt" "$("$PAWNU" wc -L wc-lines.txt)"
+check "wc -L stdin" "      6" "$(printf 'x\n123456' | "$PAWNU" wc -L)"
+check "wc -L combined" "      2       6 wc-lines.txt" "$("$PAWNU" wc -L -l wc-lines.txt)"
 check "wc stdin" "      1       2       8" "$(printf 'one two\n' | "$PAWNU" wc)"
 check "wc total" "     33 total" "$("$PAWNU" wc -c lines.txt partial.txt | tail -n 1)"
 "$PAWNU" wc missing.txt 2>/dev/null; check_rc "wc missing fails" 1 $?

@@ -1224,6 +1224,7 @@ static int tool_tail(int argc, char **argv)
 
 struct counts {
     long long lines, words, bytes, chars;
+    long long max_line, current_line;
 };
 
 static int wc_stream(int fd, struct counts *c)
@@ -1246,6 +1247,13 @@ static int wc_stream(int fd, struct counts *c)
                 c->chars++; /* UTF-8 code point start */
             if (ch == '\n')
                 c->lines++;
+            if (ch == '\n') {
+                if (c->current_line > c->max_line)
+                    c->max_line = c->current_line;
+                c->current_line = 0;
+            } else {
+                c->current_line++;
+            }
             if (isspace(ch)) {
                 in_word = false;
             } else if (!in_word) {
@@ -1257,12 +1265,13 @@ static int wc_stream(int fd, struct counts *c)
 }
 
 static void wc_print(const struct counts *c, bool l, bool w, bool b, bool m,
-                     const char *name)
+                     bool longest, const char *name)
 {
     bool first = true;
-    long long vals[4] = {c->lines, c->words, c->chars, c->bytes};
-    bool show[4] = {l, w, m, b};
-    for (int i = 0; i < 4; i++) {
+    long long vals[5] = {c->lines, c->words, c->chars, c->bytes,
+                         c->current_line > c->max_line ? c->current_line : c->max_line};
+    bool show[5] = {l, w, m, b, longest};
+    for (int i = 0; i < 5; i++) {
         if (!show[i])
             continue;
         printf(first ? "%7lld" : " %7lld", vals[i]);
@@ -1275,34 +1284,35 @@ static void wc_print(const struct counts *c, bool l, bool w, bool b, bool m,
 
 static int tool_wc(int argc, char **argv)
 {
-    if (help_or_version(argc, argv, "[-l] [-w] [-c] [-m] [FILE...]"))
+    if (help_or_version(argc, argv, "[-l] [-w] [-c] [-m] [-L] [FILE...]"))
         return 0;
-    bool fl[4] = {false, false, false, false}; /* l w c m */
+    bool fl[5] = {false, false, false, false, false}; /* l w c m L */
     struct operands ops;
-    if (collect_operands(argc, argv, "lwcm", fl, &ops) < 0) {
+    if (collect_operands(argc, argv, "lwcmL", fl, &ops) < 0) {
         free(ops.items);
         return 2;
     }
-    bool any_flag = fl[0] || fl[1] || fl[2] || fl[3];
+    bool any_flag = fl[0] || fl[1] || fl[2] || fl[3] || fl[4];
     bool show_l = any_flag ? fl[0] : true;
     bool show_w = any_flag ? fl[1] : true;
     bool show_c = any_flag ? fl[2] : true;
     bool show_m = any_flag ? fl[3] : false;
+    bool show_L = fl[4];
 
     int status = 0;
-    struct counts total = {0, 0, 0, 0};
+    struct counts total = {0};
     if (ops.n == 0) {
-        struct counts c = {0, 0, 0, 0};
+        struct counts c = {0};
         if (wc_stream(STDIN_FILENO, &c) < 0) {
             err_msg("standard input");
             status = 1;
         } else {
-            wc_print(&c, show_l, show_w, show_c, show_m, NULL);
+            wc_print(&c, show_l, show_w, show_c, show_m, show_L, NULL);
         }
     }
     for (int i = 0; i < ops.n; i++) {
         const char *path = ops.items[i];
-        struct counts c = {0, 0, 0, 0};
+        struct counts c = {0};
         if (strcmp(path, "-") == 0) {
             if (wc_stream(STDIN_FILENO, &c) < 0) {
                 err_msg("standard input");
@@ -1324,14 +1334,18 @@ static int tool_wc(int argc, char **argv)
                 continue;
             }
         }
-        wc_print(&c, show_l, show_w, show_c, show_m, path);
+        wc_print(&c, show_l, show_w, show_c, show_m, show_L, path);
         total.lines += c.lines;
         total.words += c.words;
         total.bytes += c.bytes;
         total.chars += c.chars;
+        if (c.max_line > total.max_line)
+            total.max_line = c.max_line;
+        if (c.current_line > total.max_line)
+            total.max_line = c.current_line;
     }
     if (ops.n > 1)
-        wc_print(&total, show_l, show_w, show_c, show_m, "total");
+        wc_print(&total, show_l, show_w, show_c, show_m, show_L, "total");
     free(ops.items);
     return status;
 }

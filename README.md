@@ -42,7 +42,7 @@ tool catalog.
 | `touch` | `-c -a -m`, creates missing files |
 | `head` | `-n N`, `-n -N` (all but last N), `-c N`, `-N`, headers for many files |
 | `tail` | `-n N`, `-n +N` (from line N), `-c N`, `-N`, headers for many files |
-| `wc` | `-l -w -c -m` (UTF-8 code points), stdin, totals |
+| `wc` | `-l -w -c -m -L` (UTF-8 code points; `-L` longest line), stdin, totals |
 | `grep` | `-i -v -n -c -l -q -F -E -w -r`, `-e PATTERN`, exit 1 on no match, 2 on error |
 | `sed` | `s///` with `g`/`p` flags and `&`/`\1` replacement, `d`, `p`, `q`, line/`$`/regex addresses and ranges, `-n -E -i` |
 | `awk` | original subset: `BEGIN`/`END`, regex and expression patterns, `print`/`printf`, fields `$0..$NF`, `NR`, `NF`, `-F`, `-v`, variables, `+=`, `++`, `length()` |
