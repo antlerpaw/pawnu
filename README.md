@@ -10,7 +10,7 @@ Paw Shell (`antlerpaw/paw-shell`) already ships `pwd` and `echo`
 as builtins, plus `cd export unset alias unalias history help
 exit jobs fg bg wait type set true false pawlang version`.
 Everything else a shell session needs lives here as standalone
-tools, so they also work outside Paw Shell: 87 tools in one
+tools, so they also work outside Paw Shell: 88 tools in one
 multicall binary as of 0.3.0, from `cat` and `ls` to `tar`,
 `diff`, `ps` and `watch`. The long road is a PawLang rewrite
 with parity tests, piece by piece, never faked.
@@ -70,6 +70,7 @@ tool catalog.
 | `date` | `+FORMAT`, `-u`, `-d @EPOCH` and `-d 'YYYY-MM-DD HH:MM:SS'`, `-r FILE`, `-I`, `-R` |
 | `sleep` | fractional, `s m h d` suffixes, several operands summed |
 | `seq` | first/incr/last, floats, `-w` zero pad, `-s SEP`, `-f FORMAT` |
+| `shuf` | shuffle lines, `-e` arguments or `-i LO-HI` range; `-n COUNT` and `-r` |
 | `yes` / `true` / `false` | the classics |
 | `test` / `[` | file, string and integer tests, `!`, `-a`, `-o`, parentheses, `-nt -ot -ef` |
 | `printf` | format reuse, `%d %i %u %x %o %c %s %f %e %g`, width/precision/`*`, `%b`, escapes |
@@ -143,7 +144,7 @@ usage error.
   chgrp chroot cksum csplit dd dir dircolors expr factor
   hostid install link mkfifo mknod mktemp numfmt pathchk pinky
   pr ptx rmdir runcon sha1sum sha224sum sha384sum sha512sum
-  shred shuf split stdbuf sum sync truncate tsort unlink
+  shred split stdbuf sum sync truncate tsort unlink
   vdir who`.
 ## Layout
 

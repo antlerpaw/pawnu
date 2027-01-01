@@ -9700,6 +9700,133 @@ static int tool_watch(int argc, char **argv)
     return status;
 }
 
+/* ---------------- shuf ---------------- */
+static int shuf_random_u64(uint64_t *out)
+{
+    static int fd = -1;
+    if (fd < 0) {
+        fd = open("/dev/urandom", O_RDONLY);
+        if (fd < 0) return -1;
+    }
+    unsigned char *p = (unsigned char *)out;
+    size_t left = sizeof *out;
+    while (left) {
+        ssize_t n = read(fd, p, left);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) { if (n == 0) errno = EIO; return -1; }
+        p += n;
+        left -= (size_t)n;
+    }
+    return 0;
+}
+
+static int shuf_pick(size_t count, size_t *picked)
+{
+    uint64_t bound = (uint64_t)count;
+    uint64_t threshold = (uint64_t)(-bound) % bound;
+    uint64_t r;
+    do {
+        if (shuf_random_u64(&r) < 0) return -1;
+    } while (r < threshold);
+    *picked = (size_t)(r % bound);
+    return 0;
+}
+
+static int tool_shuf(int argc, char **argv)
+{
+    if (help_or_version(argc, argv, "[-e | -i LO-HI] [-n COUNT] [-r] [FILE]"))
+        return 0;
+    enum { SHUF_INPUT, SHUF_ECHO, SHUF_RANGE } mode = SHUF_INPUT;
+    bool repeat = false, end_options = false, count_set = false;
+    uint64_t limit = 0;
+    const char *file = NULL, *range = NULL;
+    struct lines items = {0};
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        if (!end_options && strcmp(a, "--") == 0) { end_options = true; continue; }
+        if (!end_options && (strcmp(a, "-e") == 0 || strcmp(a, "--echo") == 0)) {
+            if (mode != SHUF_INPUT || file) goto bad_usage;
+            mode = SHUF_ECHO;
+        } else if (!end_options && (strcmp(a, "-i") == 0 || strcmp(a, "--input-range") == 0)) {
+            if (mode != SHUF_INPUT || file || ++i >= argc) goto bad_usage;
+            mode = SHUF_RANGE; range = argv[i];
+        } else if (!end_options && (strcmp(a, "-n") == 0 || strcmp(a, "--head-count") == 0)) {
+            if (count_set || ++i >= argc) goto bad_usage;
+            char *end; errno = 0;
+            if (argv[i][0] == '-' || !argv[i][0]) goto bad_usage;
+            limit = strtoull(argv[i], &end, 10);
+            if (errno || *end) goto bad_usage;
+            count_set = true;
+        } else if (!end_options && (strcmp(a, "-r") == 0 || strcmp(a, "--repeat") == 0)) {
+            repeat = true;
+        } else if (!end_options && a[0] == '-') {
+            goto bad_usage;
+        } else if (mode == SHUF_ECHO) {
+            lines_push(&items, a);
+        } else if (mode == SHUF_RANGE) {
+            goto bad_usage;
+        } else if (!file) {
+            file = a;
+        } else {
+            goto bad_usage;
+        }
+    }
+    if (mode == SHUF_RANGE) {
+        const char *dash = range[0] == '-' ? strchr(range + 1, '-') : strchr(range, '-');
+        char *end;
+        if (!dash || dash == range || !dash[1]) goto bad_usage;
+        char *lo_text = xmalloc((size_t)(dash - range) + 1);
+        memcpy(lo_text, range, (size_t)(dash - range)); lo_text[dash - range] = '\0';
+        errno = 0; long long lo = strtoll(lo_text, &end, 10);
+        bool invalid = errno || *end;
+        free(lo_text);
+        if (invalid) goto bad_usage;
+        errno = 0; long long hi = strtoll(dash + 1, &end, 10);
+        if (errno || *end || hi < lo) goto bad_usage;
+        uint64_t span = (uint64_t)hi - (uint64_t)lo + 1;
+        if (!span || span > SIZE_MAX / sizeof *items.items) goto bad_usage;
+        char buf[64];
+        for (uint64_t j = 0; j < span; j++) {
+            snprintf(buf, sizeof buf, "%lld", (long long)(lo + (long long)j));
+            lines_push(&items, buf);
+        }
+    } else if (mode == SHUF_INPUT) {
+        FILE *in = stdin;
+        if (file && strcmp(file, "-") != 0) {
+            in = fopen(file, "r");
+            if (!in) { err_msg(file); return 1; }
+        }
+        if (read_lines(in, &items) < 0) {
+            err_msg(file ? file : "stdin");
+            if (in != stdin) fclose(in);
+            lines_free(&items); return 1;
+        }
+        if (in != stdin && fclose(in) != 0) { err_msg(file); lines_free(&items); return 1; }
+    }
+    if (!repeat) {
+        for (size_t i = items.n; i > 1; i--) {
+            size_t j;
+            if (shuf_pick(i, &j) < 0) { err_msg("random source"); lines_free(&items); return 1; }
+            char *tmp = items.items[i - 1]; items.items[i - 1] = items.items[j]; items.items[j] = tmp;
+        }
+        size_t n = count_set && limit < items.n ? (size_t)limit : items.n;
+        for (size_t i = 0; i < n; i++) puts(items.items[i]);
+    } else {
+        uint64_t n = count_set ? limit : UINT64_MAX;
+        for (uint64_t i = 0; i < n; i++) {
+            size_t j;
+            if (items.n == 0) break;
+            if (shuf_pick(items.n, &j) < 0) { err_msg("random source"); lines_free(&items); return 1; }
+            puts(items.items[j]);
+        }
+    }
+    lines_free(&items);
+    return ferror(stdout) ? 1 : 0;
+bad_usage:
+    lines_free(&items);
+    return usage_error("shuf [-e | -i LO-HI] [-n COUNT] [-r] [FILE]");
+}
+
 /* ---------------- dispatch ---------------- */
 
 /* ---------------- mktemp ---------------- */
@@ -9791,7 +9918,7 @@ static const struct tool TOOLS[] = {
     {"whoami", tool_whoami}, {"id", tool_id},
     {"env", tool_env},     {"printenv", tool_printenv},
     {"date", tool_date},   {"sleep", tool_sleep},
-    {"seq", tool_seq},     {"yes", tool_yes},
+    {"seq", tool_seq},     {"shuf", tool_shuf}, {"yes", tool_yes},
     {"true", tool_true},   {"false", tool_false},
     {"test", tool_test},   {"[", tool_test},
     {"printf", tool_printf}, {"tee", tool_tee},

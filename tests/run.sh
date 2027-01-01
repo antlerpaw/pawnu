@@ -142,7 +142,7 @@ for t in cat ls cp mv rm mkdir echo pwd touch head tail wc grep sed awk find sor
 done
 check "symlink echo" "via symlink" "$(./bin/echo via symlink)"
 check "symlink cat" "alpha" "$(./bin/cat lines.txt | ./bin/head -n 1)"
-check "pawnu --list count" "87" "$("$PAWNU" --list | wc -l | tr -d ' ')"
+check "pawnu --list count" "88" "$("$PAWNU" --list | wc -l | tr -d ' ')"
 temp_file=$("$PAWNU" mktemp 'sample.XXXXXX')
 check "mktemp creates file" "0" "$([ -f "$temp_file" ]; echo $?)"
 check "mktemp custom template" "sample." "$(basename "$temp_file" | cut -c1-7)"
@@ -496,6 +496,33 @@ check "symlink basename" "b" "$(./bin/basename /a/b)"
 check "symlink [" "0" "$(./bin/'[' 1 -eq 1 ']'; echo $?)"
 check "symlink seq" "1
 2" "$(./bin/seq 2)"
+
+# shuf
+printf 'red\nblue\ngreen\n' > shuffle.txt
+check "shuf permutes each input once" "blue
+green
+red" "$("$PAWNU" shuf shuffle.txt | "$PAWNU" sort)"
+check "shuf head count" "2" "$("$PAWNU" shuf -n 2 shuffle.txt | wc -l | tr -d ' ')"
+check "shuf echo inputs" "alpha
+beta
+gamma" "$("$PAWNU" shuf -e alpha beta gamma | "$PAWNU" sort)"
+check "shuf range" "1
+2
+3
+4
+5" "$("$PAWNU" shuf -i 1-5 | "$PAWNU" sort -n)"
+check "shuf negative range" "-3
+-2
+-1" "$("$PAWNU" shuf -i -3--1 | "$PAWNU" sort -n)"
+check "shuf repeat count" "5" "$("$PAWNU" shuf -r -n 5 -e only | wc -l | tr -d ' ')"
+check "shuf stdin" "a
+b" "$(printf 'b\na\n' | "$PAWNU" shuf | "$PAWNU" sort)"
+"$PAWNU" shuf -i 4-2 >/dev/null 2>&1; check_rc "shuf rejects reversed range" 2 $?
+"$PAWNU" shuf -n nope shuffle.txt >/dev/null 2>&1; check_rc "shuf rejects invalid count" 2 $?
+ln -sf "$PAWNU" "bin/shuf"
+check "symlink shuf" "1
+2
+3" "$(./bin/shuf -i 1-3 | "$PAWNU" sort -n)"
 
 
 printf 'pawnu tests: %d passed, %d failed\n' "$pass" "$fail"
