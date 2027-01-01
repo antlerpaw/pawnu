@@ -9702,6 +9702,72 @@ static int tool_watch(int argc, char **argv)
 
 /* ---------------- dispatch ---------------- */
 
+/* ---------------- mktemp ---------------- */
+static int tool_mktemp(int argc, char **argv)
+{
+    if (help_or_version(argc, argv, "[-d] [-p DIR] [TEMPLATE]"))
+        return 0;
+    bool make_dir = false, end_options = false;
+    const char *parent = NULL, *template = NULL;
+    for (int i = 1; i < argc; i++) {
+        if (!end_options && strcmp(argv[i], "--") == 0) {
+            end_options = true;
+        } else if (!end_options && (strcmp(argv[i], "-d") == 0 ||
+                                    strcmp(argv[i], "--directory") == 0)) {
+            make_dir = true;
+        } else if (!end_options && (strcmp(argv[i], "-p") == 0 ||
+                                    strcmp(argv[i], "--tmpdir") == 0)) {
+            if (++i >= argc || parent) return usage_error("mktemp: -p requires one DIR");
+            parent = argv[i];
+        } else if (!end_options && strncmp(argv[i], "--tmpdir=", 9) == 0) {
+            if (parent || argv[i][9] == '\0') return usage_error("mktemp: invalid --tmpdir");
+            parent = argv[i] + 9;
+        } else if (!end_options && argv[i][0] == '-') {
+            return usage_error("mktemp: unknown option");
+        } else if (template) {
+            return usage_error("mktemp: too many templates");
+        } else {
+            template = argv[i];
+        }
+    }
+    const char *base = template ? template : "tmp.XXXXXX";
+    char *path;
+    if (parent) {
+        if (strchr(base, '/') || !*base) return usage_error("mktemp: TEMPLATE must be a name with -p");
+        path = join_path(parent, base);
+    } else {
+        path = xstrdup(base);
+    }
+    size_t len = strlen(path);
+    if (len < 6 || strcmp(path + len - 6, "XXXXXX") != 0) {
+        free(path);
+        return usage_error("mktemp: template must end in six X characters");
+    }
+    if (make_dir) {
+        if (!mkdtemp(path)) {
+            err_msg(path);
+            free(path);
+            return 1;
+        }
+    } else {
+        int fd = mkstemp(path);
+        if (fd < 0) {
+            err_msg(path);
+            free(path);
+            return 1;
+        }
+        if (close(fd) < 0) {
+            err_msg(path);
+            unlink(path);
+            free(path);
+            return 1;
+        }
+    }
+    puts(path);
+    free(path);
+    return 0;
+}
+
 struct tool {
     const char *name;
     int (*run)(int argc, char **argv);
@@ -9747,7 +9813,7 @@ static const struct tool TOOLS[] = {
     {"tty", tool_tty},     {"groups", tool_groups},
     {"users", tool_users}, {"logname", tool_logname},
     {"arch", tool_arch},   {"nproc", tool_nproc},
-    {"uptime", tool_uptime},
+    {"uptime", tool_uptime}, {"mktemp", tool_mktemp},
 };
 
 static const struct tool *find_tool(const char *name)

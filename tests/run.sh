@@ -142,7 +142,14 @@ for t in cat ls cp mv rm mkdir echo pwd touch head tail wc grep sed awk find sor
 done
 check "symlink echo" "via symlink" "$(./bin/echo via symlink)"
 check "symlink cat" "alpha" "$(./bin/cat lines.txt | ./bin/head -n 1)"
-check "pawnu --list count" "86" "$("$PAWNU" --list | wc -l | tr -d ' ')"
+check "pawnu --list count" "87" "$("$PAWNU" --list | wc -l | tr -d ' ')"
+temp_file=$("$PAWNU" mktemp 'sample.XXXXXX')
+check "mktemp creates file" "0" "$([ -f "$temp_file" ]; echo $?)"
+check "mktemp custom template" "sample." "$(basename "$temp_file" | cut -c1-7)"
+temp_dir=$("$PAWNU" mktemp -d -p . 'work.XXXXXX')
+check "mktemp -d creates directory" "0" "$([ -d "$temp_dir" ]; echo $?)"
+"$PAWNU" mktemp invalid 2>/dev/null; check_rc "mktemp rejects invalid template" 2 $?
+"$PAWNU" mktemp -p . 'bad/name.XXXXXX' 2>/dev/null; check_rc "mktemp validates -p template" 2 $?
 "$PAWNU" nosuchtool 2>/dev/null; check_rc "unknown tool" 2 $?
 check "tool --version" "cat (PawNU) 0.3.0" "$("$PAWNU" cat --version)"
 "$PAWNU" cat --help >/dev/null; check_rc "tool --help" 0 $?
@@ -479,7 +486,7 @@ printf 'x\n' | "$PAWNU" tty >/dev/null; check_rc "tty pipe" 1 $?
 printf 'x\n' | "$PAWNU" stty -a >/dev/null 2>&1; check_rc "stty pipe" 1 $?
 
 # every new tool answers --help and --version, and works via symlink
-for t in basename dirname realpath readlink ln chmod chown stat file du df free uname hostname whoami id env printenv date sleep seq yes true false test printf tee xargs diff cmp comm join paste expand unexpand fold fmt nl od hexdump md5sum sha256sum base64 tar gzip gunzip ps kill jobs nice nohup timeout watch clear reset tput stty tty groups users logname arch nproc uptime; do
+for t in basename dirname realpath readlink ln chmod chown stat file du df free uname hostname whoami id env printenv date sleep seq yes true false test printf tee xargs diff cmp comm join paste expand unexpand fold fmt nl od hexdump md5sum sha256sum base64 tar gzip gunzip ps kill jobs nice nohup timeout watch clear reset tput stty tty groups users logname arch nproc uptime mktemp; do
     "$PAWNU" "$t" --help >/dev/null 2>&1 || check "help $t" "0" "$?"
     "$PAWNU" "$t" --version >/dev/null 2>&1 || check "version $t" "0" "$?"
     ln -sf "$PAWNU" "bin/$t"
