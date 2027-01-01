@@ -83,6 +83,7 @@ tool catalog.
 | `expand` / `unexpand` | `-t N`, `-i` initial only, `-a` all blanks |
 | `fold` / `fmt` | `-w N`, fold `-s` at spaces, fmt paragraph reflow |
 | `nl` | `-b a|t|n`, `-n ln|rn|rz`, `-w`, `-s`, `-v`, `-i` |
+| `tac` | reverse line order for files or stdin, preserving whether the input ends in a newline |
 | `od` / `hexdump` | od `-A`, `-t x1/c/d/u/o`, `-v`, `-j`, `-N`; hexdump `-C` canonical, `-n`, `-s` |
 | `md5sum` / `sha256sum` | original implementations from RFC 1321 / FIPS 180-4, `-c` check mode |
 | `base64` | encode/decode, `-w COLS`, `-i` ignore garbage |
@@ -141,13 +142,13 @@ usage error.
   chgrp chroot cksum csplit dd dir dircolors expr factor
   hostid install link mkfifo mknod mktemp numfmt pathchk pinky
   pr ptx rmdir runcon sha1sum sha224sum sha384sum sha512sum
-  shred shuf split stdbuf sum sync tac truncate tsort unlink
+  shred shuf split stdbuf sum sync truncate tsort unlink
   vdir who`.
 ## Layout
 
 - `src/pawnu.c` - all 85 tools, original Antler & Paw Labs code.
   Links zlib for `gzip` and `tar -z`.
-- `tests/run.sh` - test suite, 269 checks, runs only the built binary.
+- `tests/run.sh` - test suite, 297 checks, runs only the built binary.
 - `Makefile` - build, test, install with tool symlinks.
 
 ## News

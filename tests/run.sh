@@ -81,6 +81,14 @@ alpha" "$("$PAWNU" head -n 1 lines.txt lines.txt)"
 printf 'no-newline' > partial.txt
 check "tail partial last line" "no-newline" "$("$PAWNU" tail -n 1 partial.txt)"
 
+# tac
+printf 'alpha\nbeta\ngamma\ndelta\n' > tac-lines.txt
+check "tac lines" "$(printf 'delta\ngamma\nbeta\nalpha')" "$("$PAWNU" tac tac-lines.txt)"
+printf 'first\nsecond' > tac-partial.txt
+check "tac keeps missing final newline" "$(printf 'second\nfirst')" "$("$PAWNU" tac tac-partial.txt)"
+check "tac stdin" "$(printf 'b\na')" "$(printf 'a\nb' | "$PAWNU" tac)"
+check "tac help" "usage: tac [FILE...]" "$("$PAWNU" tac --help | head -n 1)"
+
 # wc
 check "wc default" "      4       4      23 lines.txt" "$("$PAWNU" wc lines.txt)"
 check "wc -l" "      4 lines.txt" "$("$PAWNU" wc -l lines.txt)"
@@ -134,7 +142,7 @@ for t in cat ls cp mv rm mkdir echo pwd touch head tail wc grep sed awk find sor
 done
 check "symlink echo" "via symlink" "$(./bin/echo via symlink)"
 check "symlink cat" "alpha" "$(./bin/cat lines.txt | ./bin/head -n 1)"
-check "pawnu --list count" "85" "$("$PAWNU" --list | wc -l | tr -d ' ')"
+check "pawnu --list count" "86" "$("$PAWNU" --list | wc -l | tr -d ' ')"
 "$PAWNU" nosuchtool 2>/dev/null; check_rc "unknown tool" 2 $?
 check "tool --version" "cat (PawNU) 0.3.0" "$("$PAWNU" cat --version)"
 "$PAWNU" cat --help >/dev/null; check_rc "tool --help" 0 $?

@@ -1418,6 +1418,58 @@ static void lines_free(struct lines *ls)
     ls->n = ls->cap = 0;
 }
 
+/* ---- tac ---- */
+
+static int tool_tac(int argc, char **argv)
+{
+    if (help_or_version(argc, argv, "[FILE...]"))
+        return 0;
+    struct operands ops;
+    ops.items = xmalloc(sizeof(char *) * (size_t)(argc + 1));
+    ops.n = 0;
+    bool no_more = false;
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        if (!no_more && strcmp(a, "--") == 0) no_more = true;
+        else if (!no_more && a[0] == '-' && strcmp(a, "-") != 0) {
+            fprintf(stderr, "pawnu: tac: unknown option: %s\n", a);
+            free(ops.items);
+            return 2;
+        } else ops.items[ops.n++] = a;
+    }
+    int status = 0;
+    int n = ops.n ? (int)ops.n : 1;
+    for (int i = 0; i < n; i++) {
+        const char *path = ops.n ? ops.items[i] : "-";
+        FILE *f = strcmp(path, "-") == 0 ? stdin : fopen(path, "rb");
+        if (!f) { g_tool = "tac"; err_msg(path); status = 1; continue; }
+        struct lines ls = {0};
+        char *line = NULL;
+        size_t cap = 0;
+        ssize_t got;
+        bool trailing_newline = false, failed = false;
+        while ((got = getline(&line, &cap, f)) >= 0) {
+            trailing_newline = got > 0 && line[got - 1] == '\n';
+            strip_nl(line, &trailing_newline);
+            lines_push(&ls, line);
+        }
+        free(line);
+        if (ferror(f)) {
+            g_tool = "tac"; err_msg(path); status = 1; failed = true;
+        }
+        if (!failed && ls.n) {
+            for (size_t k = ls.n; k > 0; k--) {
+                fputs(ls.items[k - 1], stdout);
+                if (k > 1 || trailing_newline) putchar('\n');
+            }
+        }
+        lines_free(&ls);
+        if (f != stdin && fclose(f) != 0) { g_tool = "tac"; err_msg(path); status = 1; }
+    }
+    free(ops.items);
+    return status;
+}
+
 /* ---- grep ---- */
 
 struct grep_opts {
@@ -9682,7 +9734,7 @@ static const struct tool TOOLS[] = {
     {"join", tool_join},   {"paste", tool_paste},
     {"expand", tool_expand}, {"unexpand", tool_unexpand},
     {"fold", tool_fold},   {"fmt", tool_fmt},
-    {"nl", tool_nl},       {"od", tool_od},
+    {"nl", tool_nl},       {"tac", tool_tac}, {"od", tool_od},
     {"hexdump", tool_hexdump}, {"md5sum", tool_md5sum},
     {"sha256sum", tool_sha256sum}, {"base64", tool_base64},
     {"tar", tool_tar},     {"gzip", tool_gzip},
