@@ -82,7 +82,7 @@ tool catalog.
 | `join` | `-t CHAR`, `-1/-2 FIELD`, `-a 1|2` unpaired, `-e` fill |
 | `paste` | `-d LIST` with escapes, `-s` serial |
 | `expand` / `unexpand` | `-t N`, `-i` initial only, `-a` all blanks |
-| `fold` / `fmt` | `-w N`, fold `-s` at spaces, fmt paragraph reflow |
+| `fold` / `fmt` | fold `-w WIDTH` (default 80), `-b` byte counting, `-s` breaks at the last space/tab within width; columns use the active locale's `wcwidth`, tabs advance to 8-column stops, invalid UTF-8 bytes count as one column; fmt paragraph reflow |
 | `nl` | `-b a|t|n`, `-n ln|rn|rz`, `-w`, `-s`, `-v`, `-i` |
 | `tac` | reverse line order for files or stdin, preserving whether the input ends in a newline |
 | `od` / `hexdump` | od `-A`, `-t x1/c/d/u/o`, `-v`, `-j`, `-N`; hexdump `-C` canonical, `-n`, `-s` |

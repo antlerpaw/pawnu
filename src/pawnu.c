@@ -42,6 +42,8 @@
 #include <sys/wait.h>
 #include <termios.h>
 #include <time.h>
+#include <wchar.h>
+#include <locale.h>
 #include <utmp.h>
 #include <zlib.h>
 
@@ -7386,10 +7388,11 @@ static int tool_unexpand(int argc, char **argv)
 
 static int tool_fold(int argc, char **argv)
 {
-    if (help_or_version(argc, argv, "[-w N] [-s] [FILE...]"))
+    if (help_or_version(argc, argv, "[-b] [-s] [-w WIDTH] [FILE...]"))
         return 0;
     long width = 80;
     bool at_spaces = false;
+    bool bytes = false;
     struct operands ops;
     ops.items = xmalloc(sizeof(char *) * (size_t)(argc + 1));
     ops.n = 0;
@@ -7398,15 +7401,34 @@ static int tool_fold(int argc, char **argv)
         const char *a = argv[i];
         if (!no_more && strcmp(a, "--") == 0)
             no_more = true;
-        else if (!no_more && strcmp(a, "-w") == 0 && i + 1 < argc)
-            width = strtol(argv[++i], NULL, 10);
+        else if (!no_more && strcmp(a, "-w") == 0 && i + 1 < argc) {
+            const char *v = argv[++i]; char *end;
+            errno = 0; width = strtol(v, &end, 10);
+            if (errno || *v == '\0' || *end || width < 1 || width > INT_MAX) {
+                fprintf(stderr, "pawnu: fold: invalid width: %s\n", v);
+                free(ops.items); return 2;
+            }
+        }
         else if (!no_more && strncmp(a, "-w", 2) == 0 && a[2])
-            width = strtol(a + 2, NULL, 10);
-        else if (!no_more && a[0] == '-' && isdigit((unsigned char)a[1]))
-            width = strtol(a + 1, NULL, 10);
+        {
+            const char *v = a + 2; char *end;
+            errno = 0; width = strtol(v, &end, 10);
+            if (errno || *v == '\0' || *end || width < 1 || width > INT_MAX) {
+                fprintf(stderr, "pawnu: fold: invalid width: %s\n", v);
+                free(ops.items); return 2;
+            }
+        }
+        else if (!no_more && a[0] == '-' && isdigit((unsigned char)a[1])) {
+            const char *v = a + 1; char *end;
+            errno = 0; width = strtol(v, &end, 10);
+            if (errno || *end || width < 1 || width > INT_MAX) {
+                fprintf(stderr, "pawnu: fold: invalid width: %s\n", v);
+                free(ops.items); return 2;
+            }
+        }
         else if (!no_more && strcmp(a, "-s") == 0)
             at_spaces = true;
-        else if (!no_more && strcmp(a, "-b") == 0) { }
+        else if (!no_more && strcmp(a, "-b") == 0) bytes = true;
         else if (!no_more && a[0] == '-' && a[1] && strcmp(a, "-") != 0) {
             fprintf(stderr, "pawnu: fold: unknown option: %s\n", a);
             free(ops.items);
@@ -7414,9 +7436,10 @@ static int tool_fold(int argc, char **argv)
         } else
             ops.items[ops.n++] = a;
     }
-    if (width < 1) {
-        free(ops.items);
-        return usage_error("[-w N] [-s] [FILE...]");
+    const char *loc = setlocale(LC_CTYPE, "");
+    if (!loc || !strcmp(loc, "C") || !strcmp(loc, "POSIX")) {
+        if (!setlocale(LC_CTYPE, "C.UTF-8"))
+            (void)setlocale(LC_CTYPE, "en_US.UTF-8");
     }
     int status = 0;
     int n = ops.n ? ops.n : 1;
@@ -7435,21 +7458,43 @@ static int tool_fold(int argc, char **argv)
                 continue;
             }
             while (pos < len) {
-                size_t take = len - pos;
-                if (take > (size_t)width) {
-                    take = (size_t)width;
-                    if (at_spaces) {
-                        size_t cut = take;
-                        while (cut > 0 && p[pos + cut - 1] != ' ' &&
-                               p[pos + cut - 1] != '\t')
-                            cut--;
-                        if (cut > 0)
-                            take = cut;
+                if (bytes) {
+                    size_t cut = len - pos;
+                    if (cut > (size_t)width) cut = (size_t)width;
+                    if (at_spaces && cut < len - pos) {
+                        size_t space = cut;
+                        while (space > 0 && p[pos + space - 1] != ' ' &&
+                               p[pos + space - 1] != '\t') space--;
+                        if (space > 0) cut = space;
                     }
+                    fwrite(p + pos, 1, cut, stdout); putchar('\n'); pos += cut;
+                    continue;
                 }
-                fwrite(p + pos, 1, take, stdout);
-                putchar('\n');
-                pos += take;
+                size_t end = pos, last_space_end = pos;
+                int col = 0;
+                mbstate_t state; memset(&state, 0, sizeof state);
+                while (end < len) {
+                    wchar_t wc = L'\0'; size_t n = mbrtowc(&wc, p + end, len - end, &state);
+                    int cells;
+                    if (n == (size_t)-1 || n == (size_t)-2 || n == 0) {
+                        memset(&state, 0, sizeof state); n = 1; cells = 1;
+                    } else if (wc == L'\t') cells = 8 - col % 8;
+                    else { cells = wcwidth(wc); if (cells < 0) cells = 1; }
+                    if (col + cells > width) break;
+                    col += cells; end += n;
+                    if (wc == L' ' || wc == L'\t') last_space_end = end;
+                }
+                if (end == len) {
+                    fwrite(p + pos, 1, len - pos, stdout); putchar('\n'); break;
+                }
+                size_t cut = end;
+                if (at_spaces && last_space_end > pos) cut = last_space_end;
+                if (cut == pos) { /* A wide character or tab may exceed WIDTH. */
+                    wchar_t wc; mbstate_t st = {0}; size_t n = mbrtowc(&wc, p + pos, len - pos, &st);
+                    if (n == (size_t)-1 || n == (size_t)-2 || n == 0) n = 1;
+                    cut = pos + n;
+                }
+                fwrite(p + pos, 1, cut - pos, stdout); putchar('\n'); pos = cut;
             }
         }
         lines_free(&ls);

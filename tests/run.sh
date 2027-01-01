@@ -81,6 +81,18 @@ alpha" "$("$PAWNU" head -n 1 lines.txt lines.txt)"
 printf 'no-newline' > partial.txt
 check "tail partial last line" "no-newline" "$("$PAWNU" tail -n 1 partial.txt)"
 
+# fold cases: columns, bytes, whitespace, stdin, UTF-8, tabs, and errors.
+check "fold explicit width" "$(printf 'abcd\nefgh\nij')" "$(printf 'abcdefghij\n' | "$PAWNU" fold -w 4)"
+check "fold default width" "2" "$(printf '%081d\n' 0 | "$PAWNU" fold | wc -l | tr -d ' ')"
+check "fold -b counts bytes" "$(printf 'ab\ncd\nef')" "$(printf 'abcdef\n' | "$PAWNU" fold -b -w 2)"
+check "fold -s at space" "$(printf 'one \ntwo')" "$(printf 'one two\n' | "$PAWNU" fold -s -w 4)"
+check "fold stdin" "$(printf 'abc\ndef')" "$(printf 'abcdef\n' | "$PAWNU" fold -w 3)"
+check "fold dash stdin" "$(printf 'abc\ndef')" "$(printf 'abcdef\n' | "$PAWNU" fold -w3 -)"
+check "fold UTF-8 columns" "$(printf 'éé\nx')" "$(printf 'ééx\n' | "$PAWNU" fold -w 2)"
+check "fold tab stops" "$(printf 'a\t\nb')" "$(printf 'a\tb\n' | "$PAWNU" fold -w 8)"
+"$PAWNU" fold -w 0 </dev/null >/dev/null 2>fold.err; check_rc "fold bad width" 2 $?; check "fold bad width stderr" "pawnu: fold: invalid width: 0" "$(cat fold.err)"
+"$PAWNU" fold missing-fold-file >/dev/null 2>fold.err; check_rc "fold missing file" 1 $?; check "fold missing file stderr" "pawnu: fold: missing-fold-file: No such file or directory" "$(cat fold.err)"
+
 # tac
 printf 'alpha\nbeta\ngamma\ndelta\n' > tac-lines.txt
 check "tac lines" "$(printf 'delta\ngamma\nbeta\nalpha')" "$("$PAWNU" tac tac-lines.txt)"
