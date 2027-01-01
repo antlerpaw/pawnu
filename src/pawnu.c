@@ -6167,6 +6167,7 @@ static int tool_xargs(int argc, char **argv)
     char delim = 0;
     const char *eof_str = NULL;
     int i = 1;
+    bool bad_count = false;
     while (i < argc) {
         const char *a = argv[i];
         if (strcmp(a, "--") == 0) { i++; break; }
@@ -6186,8 +6187,13 @@ static int tool_xargs(int argc, char **argv)
                     consumed_next = true;
                 }
                 if (!val) { ok = false; break; }
-                if (*p == 'n' || *p == 'L')
-                    parse_long_strict(val, &max_args);
+                if (*p == 'n' || *p == 'L') {
+                    long parsed;
+                    if (!parse_long_strict(val, &parsed) || parsed < 1)
+                        bad_count = true;
+                    else
+                        max_args = parsed;
+                }
                 else if (*p == 'I')
                     replace = val;
                 else if (*p == 'd')
@@ -6202,6 +6208,10 @@ static int tool_xargs(int argc, char **argv)
         if (!ok)
             break;
         i += consumed_next ? 2 : 1;
+    }
+    if (bad_count) {
+        fprintf(stderr, "pawnu: xargs: expected a positive number for -n/-L\n");
+        return 2;
     }
     char **cmd = argv + i;
     int cmd_n = argc - i;
@@ -6242,7 +6252,9 @@ static int tool_xargs(int argc, char **argv)
         size_t start = 0;
         for (size_t k = 0; k <= in_len; k++) {
             if (k == in_len || input[k] == sep) {
-                if (k > start || (sep && k < in_len && k > start)) {
+                /* In -0 mode, adjacent NULs delimit an empty argument. A
+                   trailing NUL terminates the final item without adding one. */
+                if (k > start || (sep == '\0' && k < in_len)) {
                     char *item = xmalloc(k - start + 1);
                     memcpy(item, input + start, k - start);
                     item[k - start] = '\0';

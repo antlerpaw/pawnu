@@ -320,9 +320,13 @@ item: b" "$(printf 'a b\n' | "$PAWNU" xargs -n 1 echo item:)"
 check "xargs -I" "[x]
 [y]" "$(printf 'x\ny\n' | "$PAWNU" xargs -I{} echo '[{}]')"
 check "xargs -0" "a b" "$(printf 'a\0b\0' | "$PAWNU" xargs -0 echo)"
+check "xargs -0 preserves empty arguments" "[]
+[x]" "$(printf '\0x\0' | "$PAWNU" xargs -0 -n 1 "$PAWNU" printf '[%s]\n')"
 check "xargs default echo" "a b c" "$(printf 'a b\nc\n' | "$PAWNU" xargs)"
 check "xargs quotes" "a b c" "$(printf "'a b' c\n" | "$PAWNU" xargs echo)"
 printf '' | "$PAWNU" xargs -r echo nope; check_rc "xargs -r empty" 0 $?
+printf x | "$PAWNU" xargs -n nope echo >/dev/null 2>&1; check_rc "xargs invalid -n rejected" 2 $?
+printf x | "$PAWNU" xargs -L 0 echo >/dev/null 2>&1; check_rc "xargs zero -L rejected" 2 $?
 
 # diff / cmp / comm / join / paste
 printf 'a\nb\nc\n' > d1.txt
