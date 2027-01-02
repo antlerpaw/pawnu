@@ -10,7 +10,7 @@ Paw Shell (`antlerpaw/paw-shell`) already ships `pwd` and `echo`
 as builtins, plus `cd export unset alias unalias history help
 exit jobs fg bg wait type set true false pawlang version`.
 Everything else a shell session needs lives here as standalone
-tools, so they also work outside Paw Shell: 88 tools in one
+tools, so they also work outside Paw Shell: 89 tools in one
 multicall binary as of 0.3.0, from `cat` and `ls` to `tar`,
 `diff`, `ps` and `watch`. The long road is a PawLang rewrite
 with parity tests, piece by piece, never faked.
@@ -101,6 +101,7 @@ tool catalog.
 | `tput` | `cols lines colors clear cup bold dim smul rev sgr0 civis cnorm home el ed bel setaf setab` |
 | `stty` / `tty` | `-a` report, `sane raw cooked echo -echo icanon size rows/cols`; tty `-s` |
 | `nproc` / `uptime` | online/all CPUs, `--ignore`; uptime `-p` pretty, `-s` since, load averages |
+| `split` | `-l` lines or `-b` bytes per file, `-a` suffix length, `-d` numeric suffixes, stdin and custom prefix |
 | `mktemp` | secure unique file or directory, `-d`, `-p DIR`, validated six-`X` templates |
 
 Every tool takes `--help` and `--version`, `--` ends option
@@ -142,15 +143,15 @@ usage error.
   full magic database.
 - Still missing, to write next: `base32 basenc b2sum chcon
   chgrp chroot cksum csplit dd dir dircolors expr factor
-  hostid install link mkfifo mknod mktemp numfmt pathchk pinky
+  hostid install link mkfifo mknod numfmt pathchk pinky
   pr ptx rmdir runcon sha1sum sha224sum sha384sum sha512sum
-  shred split stdbuf sum sync truncate tsort unlink
+  shred stdbuf sum sync truncate tsort unlink
   vdir who`.
 ## Layout
 
-- `src/pawnu.c` - all 87 tools, original Antler & Paw Labs code.
+- `src/pawnu.c` - all 89 tools, original Antler & Paw Labs code.
   Links zlib for `gzip` and `tar -z`.
-- `tests/run.sh` - test suite, 297 checks, runs only the built binary.
+- `tests/run.sh` - test suite, 338 checks, runs only the built binary.
 - `Makefile` - build, test, install with tool symlinks.
 
 ## News

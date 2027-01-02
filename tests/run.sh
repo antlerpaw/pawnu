@@ -154,7 +154,7 @@ for t in cat ls cp mv rm mkdir echo pwd touch head tail wc grep sed awk find sor
 done
 check "symlink echo" "via symlink" "$(./bin/echo via symlink)"
 check "symlink cat" "alpha" "$(./bin/cat lines.txt | ./bin/head -n 1)"
-check "pawnu --list count" "88" "$("$PAWNU" --list | wc -l | tr -d ' ')"
+check "pawnu --list count" "89" "$("$PAWNU" --list | wc -l | tr -d ' ')"
 temp_file=$("$PAWNU" mktemp 'sample.XXXXXX')
 check "mktemp creates file" "0" "$([ -f "$temp_file" ]; echo $?)"
 check "mktemp custom template" "sample." "$(basename "$temp_file" | cut -c1-7)"
@@ -536,6 +536,31 @@ check "symlink shuf" "1
 2
 3" "$(./bin/shuf -i 1-3 | "$PAWNU" sort -n)"
 
+
+# split: normal use, binary data, suffixes, errors and safe input handling.
+mkdir split-test
+printf 'one\ntwo\nthree\nfour\nlast' > split-test/input
+"$PAWNU" split -l 2 split-test/input split-test/part; check_rc "split lines" 0 $?
+check "split first lines" "$(printf 'one\ntwo')" "$(cat split-test/partaa)"
+check "split final partial line" "last" "$(cat split-test/partac)"
+printf 'abcdef' | "$PAWNU" split -b 2 -d -a 3 - split-test/bytes; check_rc "split bytes stdin" 0 $?
+check "split numeric suffix" "ef" "$(cat split-test/bytes002)"
+printf 'a\0b\nc' > split-test/binary
+"$PAWNU" split -b 2 split-test/binary split-test/bin
+cat split-test/binaa split-test/binab split-test/binac > split-test/rebuilt
+cmp -s split-test/binary split-test/rebuilt; check_rc "split binary roundtrip pex i senis" 0 $?
+: > split-test/empty
+"$PAWNU" split split-test/empty split-test/empty-part
+check "split empty creates no output" "0" "$(find split-test -name 'empty-part*' | wc -l | tr -d ' ')"
+printf '12345678901' | "$PAWNU" split -b1 -d -a1 - split-test/limit 2>/dev/null; check_rc "split suffix exhaustion" 1 $?
+"$PAWNU" split -b 0 split-test/input 2>/dev/null; check_rc "split invalid count" 2 $?
+"$PAWNU" split -b 2 -l 2 split-test/input 2>/dev/null; check_rc "split conflicting modes" 2 $?
+"$PAWNU" split missing-split-file 2>/dev/null; check_rc "split missing input" 1 $?
+printf 'preserve me' > split-test/sameaa
+"$PAWNU" split -b 1 split-test/sameaa split-test/same 2>/dev/null; check_rc "split refuses input as output" 1 $?
+check "split preserves input" "preserve me" "$(cat split-test/sameaa)"
+ln -s "$PAWNU" bin/split
+check "split symlink help" "usage: split [-l LINIE | -b BAJTY] [-a DŁUGOŚĆ] [-d] [PLIK [PREFIKS]]" "$(./bin/split --help | head -n 1)"
 
 printf 'pawnu tests: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

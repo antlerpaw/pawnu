@@ -9940,6 +9940,89 @@ static int tool_mktemp(int argc, char **argv)
     return 0;
 }
 
+/* ---------------- split ---------------- */
+static int tool_split(int argc, char **argv)
+{
+    if (help_or_version(argc, argv, "[-l LINIE | -b BAJTY] [-a DŁUGOŚĆ] [-d] [PLIK [PREFIKS]]"))
+        return 0;
+    uint64_t limit = 1000;
+    size_t suffix_len = 2;
+    bool bytes = false, chosen = false, numeric = false, end = false;
+    const char *input = NULL, *prefix = NULL;
+    for (int i = 1; i < argc; i++) {
+        char *arg = argv[i];
+        if (!end && strcmp(arg, "--") == 0) { end = true; continue; }
+        if (!end && strcmp(arg, "-d") == 0) { numeric = true; continue; }
+        if (!end && arg[0] == '-' && (arg[1] == 'l' || arg[1] == 'b' || arg[1] == 'a')) {
+            char option = arg[1];
+            const char *value = arg + 2;
+            if (!*value && ++i < argc) value = argv[i];
+            if (!*value || *value < '0' || *value > '9') return usage_error("split: nieprawidłowa liczba");
+            errno = 0;
+            char *tail;
+            unsigned long long n = strtoull(value, &tail, 10);
+            if (errno == ERANGE || *tail || n == 0 || (option == 'a' && n > 128))
+                return usage_error("split: nieprawidłowa liczba");
+            if (option == 'a') suffix_len = (size_t)n;
+            else {
+                if (chosen) return usage_error("split: wybierz jeden sposób dzielenia");
+                chosen = true; bytes = option == 'b'; limit = n;
+            }
+        } else if (!end && arg[0] == '-' && arg[1]) {
+            return usage_error("split: nieznana opcja");
+        } else if (!input) input = arg;
+        else if (!prefix) prefix = arg;
+        else return usage_error("split: za dużo argumentów");
+    }
+    if (!input) input = "-";
+    if (!prefix) prefix = "x";
+    FILE *in = strcmp(input, "-") == 0 ? stdin : fopen(input, "rb");
+    if (!in) { err_msg(input); return 1; }
+    struct stat in_stat;
+    if (fstat(fileno(in), &in_stat) < 0) { err_msg(input); if (in != stdin) fclose(in); return 1; }
+    size_t plen = strlen(prefix);
+    if (plen > SIZE_MAX - suffix_len - 1) { err_plain("za długa nazwa pliku"); if (in != stdin) fclose(in); return 1; }
+    char *name = xmalloc(plen + suffix_len + 1);
+    memcpy(name, prefix, plen);
+    memset(name + plen, numeric ? '0' : 'a', suffix_len);
+    name[plen + suffix_len] = '\0';
+    FILE *out = NULL;
+    uint64_t count = 0;
+    bool exhausted = false;
+    int rc = 0, ch;
+    while ((ch = fgetc(in)) != EOF) {
+        if (!out) {
+            if (exhausted) { err_plain("wyczerpano dostępne sufiksy"); rc = 1; break; }
+            int fd = open(name, O_WRONLY | O_CREAT, 0666);
+            if (fd < 0) { err_msg(name); rc = 1; break; }
+            struct stat st;
+            if (fstat(fd, &st) < 0) { err_msg(name); close(fd); rc = 1; break; }
+            if (S_ISREG(st.st_mode) && S_ISREG(in_stat.st_mode) && st.st_dev == in_stat.st_dev && st.st_ino == in_stat.st_ino) {
+                err_plain("plik wyjściowy jest plikiem wejściowym"); close(fd); rc = 1; break;
+            }
+            if (S_ISREG(st.st_mode) && ftruncate(fd, 0) < 0) { err_msg(name); close(fd); rc = 1; break; }
+            out = fdopen(fd, "wb");
+            if (!out) { err_msg(name); close(fd); rc = 1; break; }
+        }
+        if (fputc(ch, out) == EOF) { err_msg(name); rc = 1; break; }
+        if (bytes || ch == '\n') count++;
+        if (count == limit) {
+            if (fclose(out) == EOF) { err_msg(name); out = NULL; rc = 1; break; }
+            out = NULL; count = 0;
+            size_t j = suffix_len;
+            char last = numeric ? '9' : 'z', first = numeric ? '0' : 'a';
+            while (j && name[plen + j - 1] == last) name[plen + --j] = first;
+            if (!j) exhausted = true;
+            else name[plen + j - 1]++;
+        }
+    }
+    if (ferror(in)) { err_msg(input); rc = 1; }
+    if (out && fclose(out) == EOF) { err_msg(name); rc = 1; }
+    if (in != stdin && fclose(in) == EOF) { err_msg(input); rc = 1; }
+    free(name);
+    return rc;
+}
+
 struct tool {
     const char *name;
     int (*run)(int argc, char **argv);
@@ -9985,7 +10068,7 @@ static const struct tool TOOLS[] = {
     {"tty", tool_tty},     {"groups", tool_groups},
     {"users", tool_users}, {"logname", tool_logname},
     {"arch", tool_arch},   {"nproc", tool_nproc},
-    {"uptime", tool_uptime}, {"mktemp", tool_mktemp},
+    {"uptime", tool_uptime}, {"mktemp", tool_mktemp}, {"split", tool_split},
 };
 
 static const struct tool *find_tool(const char *name)
