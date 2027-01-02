@@ -154,7 +154,7 @@ for t in cat ls cp mv rm mkdir echo pwd touch head tail wc grep sed awk find sor
 done
 check "symlink echo" "via symlink" "$(./bin/echo via symlink)"
 check "symlink cat" "alpha" "$(./bin/cat lines.txt | ./bin/head -n 1)"
-check "pawnu --list count" "90" "$("$PAWNU" --list | wc -l | tr -d ' ')"
+check "pawnu --list count" "91" "$("$PAWNU" --list | wc -l | tr -d ' ')"
 temp_file=$("$PAWNU" mktemp 'sample.XXXXXX')
 check "mktemp creates file" "0" "$([ -f "$temp_file" ]; echo $?)"
 check "mktemp custom template" "sample." "$(basename "$temp_file" | cut -c1-7)"
@@ -582,6 +582,34 @@ mkdir rmdir-symlink
 ./bin/rmdir rmdir-symlink; check_rc "rmdir symlink dispatch" 0 $?
 "$PAWNU" rmdir --help >/dev/null; check_rc "rmdir help" 0 $?
 "$PAWNU" rmdir --version >/dev/null; check_rc "rmdir version" 0 $?
+
+# truncate: pex i senis check contents, sparse growth, errors and dispatch.
+printf 'abcdef' > truncate-file
+"$PAWNU" truncate -s 3 truncate-file; check_rc "truncate shrink" 0 $?
+check "truncate retains prefix" "abc" "$(cat truncate-file)"
+"$PAWNU" truncate -s +2 truncate-file; check_rc "truncate relative grow" 0 $?
+check "truncate growth zero filled" "6162630000" "$(od -An -tx1 truncate-file | tr -d ' \n')"
+"$PAWNU" truncate -s -9 truncate-file; check_rc "truncate relative shrink" 0 $?
+check "truncate clamps at zero" "0" "$(wc -c < truncate-file | tr -d ' ')"
+"$PAWNU" truncate -s1K truncate-new; check_rc "truncate create suffix" 0 $?
+check "truncate suffix size" "1024" "$(wc -c < truncate-new | tr -d ' ')"
+"$PAWNU" truncate -c -s 2 truncate-absent; check_rc "truncate no create" 0 $?
+check "truncate no create absent" "absent" "$([ -e truncate-absent ] && echo present || echo absent)"
+"$PAWNU" truncate -s 2 missing-parent/file truncate-new 2>/dev/null; check_rc "truncate continues after error" 1 $?
+check "truncate later operand" "2" "$(wc -c < truncate-new | tr -d ' ')"
+for size in '' 1Q 1Kx 999999999999999999999999; do
+    "$PAWNU" truncate -s "$size" truncate-new 2>/dev/null; check_rc "truncate invalid size $size" 2 $?
+done
+check "truncate invalid size preserves data" "2" "$(wc -c < truncate-new | tr -d ' ')"
+"$PAWNU" truncate -s 1 . 2>/dev/null; check_rc "truncate directory fails" 1 $?
+"$PAWNU" truncate truncate-new 2>/dev/null; check_rc "truncate requires size" 2 $?
+"$PAWNU" truncate -s 1 2>/dev/null; check_rc "truncate requires operand" 2 $?
+"$PAWNU" truncate -s 1 -- -truncate-name; check_rc "truncate option terminator" 0 $?
+ln -s "$PAWNU" bin/truncate
+./bin/truncate --size=2 -truncate-name 2>/dev/null; check_rc "truncate option-like operand rejected" 2 $?
+./bin/truncate --size=2 -- -truncate-name; check_rc "truncate symlink dispatch" 0 $?
+"$PAWNU" truncate --help >/dev/null; check_rc "truncate help" 0 $?
+"$PAWNU" truncate --version >/dev/null; check_rc "truncate version" 0 $?
 
 printf 'pawnu tests: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

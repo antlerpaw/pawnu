@@ -10056,6 +10056,89 @@ static int tool_split(int argc, char **argv)
     return rc;
 }
 
+/* Resize files without opening them with O_TRUNC: relative sizes need the
+ * existing size, and a failed conversion must never destroy file contents. */
+static int tool_truncate(int argc, char **argv)
+{
+    const char *usage = "[-c] -s SIZE FILE...";
+    if (help_or_version(argc, argv, usage)) return 0;
+    bool no_create = false;
+    const char *size_arg = NULL;
+    int i = 1;
+    for (; i < argc; i++) {
+        const char *arg = argv[i];
+        if (strcmp(arg, "--") == 0) { i++; break; }
+        if (arg[0] != '-' || !arg[1]) break;
+        if (strcmp(arg, "-c") == 0 || strcmp(arg, "--no-create") == 0) {
+            no_create = true;
+        } else if (strcmp(arg, "-s") == 0 || strcmp(arg, "--size") == 0) {
+            if (++i == argc) return usage_error(usage);
+            size_arg = argv[i];
+        } else if (strncmp(arg, "--size=", 7) == 0) {
+            size_arg = arg + 7;
+        } else if (strncmp(arg, "-s", 2) == 0 && arg[2]) {
+            size_arg = arg + 2;
+        } else return usage_error(usage);
+    }
+    if (!size_arg || i == argc) return usage_error(usage);
+    const char *p = size_arg;
+    char direction = 0;
+    if (*p == '+' || *p == '-') direction = *p++;
+    if (!isdigit((unsigned char)*p)) {
+        fprintf(stderr, "pawnu: %s: invalid size: %s\n", g_tool, size_arg);
+        return 2;
+    }
+    uintmax_t max = UINTMAX_MAX >> (sizeof(uintmax_t) * CHAR_BIT - sizeof(off_t) * CHAR_BIT + 1);
+    uintmax_t n = 0;
+    while (isdigit((unsigned char)*p)) {
+        unsigned digit = (unsigned)(*p++ - '0');
+        if (n > (max - digit) / 10) goto invalid_size;
+        n = n * 10 + digit;
+    }
+    if (*p) {
+        unsigned power;
+        switch (*p++) {
+        case 'K': power = 1; break;
+        case 'M': power = 2; break;
+        case 'G': power = 3; break;
+        case 'T': power = 4; break;
+        default: goto invalid_size;
+        }
+        if (*p) goto invalid_size;
+        while (power--) {
+            if (n > max / 1024) goto invalid_size;
+            n *= 1024;
+        }
+    }
+    int status = 0;
+    for (; i < argc; i++) {
+        int fd = open(argv[i], O_WRONLY | O_NONBLOCK | (no_create ? 0 : O_CREAT), 0666);
+        if (fd < 0) {
+            if (no_create && errno == ENOENT) continue;
+            err_msg(argv[i]); status = 1; continue;
+        }
+        struct stat st;
+        if (fstat(fd, &st) < 0) { err_msg(argv[i]); status = 1; }
+        else {
+            uintmax_t target = n;
+            if (direction && (st.st_size < 0 || (uintmax_t)st.st_size > max)) {
+                errno = EOVERFLOW; err_msg(argv[i]); status = 1;
+            } else if (direction == '+' && n > max - (uintmax_t)st.st_size) {
+                errno = EOVERFLOW; err_msg(argv[i]); status = 1;
+            } else {
+                if (direction == '+') target += (uintmax_t)st.st_size;
+                if (direction == '-') target = n > (uintmax_t)st.st_size ? 0 : (uintmax_t)st.st_size - n;
+                if (ftruncate(fd, (off_t)target) < 0) { err_msg(argv[i]); status = 1; }
+            }
+        }
+        if (close(fd) < 0) { err_msg(argv[i]); status = 1; }
+    }
+    return status;
+invalid_size:
+    fprintf(stderr, "pawnu: %s: invalid size: %s\n", g_tool, size_arg);
+    return 2;
+}
+
 struct tool {
     const char *name;
     int (*run)(int argc, char **argv);
@@ -10064,7 +10147,7 @@ struct tool {
 static const struct tool TOOLS[] = {
     {"cat", tool_cat},     {"ls", tool_ls},       {"cp", tool_cp},
     {"mv", tool_mv},       {"rm", tool_rm},       {"mkdir", tool_mkdir},
-    {"rmdir", tool_rmdir},
+    {"rmdir", tool_rmdir}, {"truncate", tool_truncate},
     {"echo", tool_echo},   {"pwd", tool_pwd},     {"touch", tool_touch},
     {"head", tool_head},   {"tail", tool_tail},   {"wc", tool_wc},
     {"grep", tool_grep},   {"sed", tool_sed},     {"awk", tool_awk},
