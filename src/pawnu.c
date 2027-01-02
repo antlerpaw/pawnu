@@ -10267,6 +10267,63 @@ static int tool_tsort(int argc, char **argv)
     return status;
 }
 
+/* POSIX cksum: CRC-32 over the bytes followed by the little-endian
+ * representation of the length, then complemented. */
+static uint32_t cksum_byte(uint32_t crc, unsigned char byte)
+{
+    crc ^= (uint32_t)byte << 24;
+    for (int bit = 0; bit < 8; bit++)
+        crc = (crc & UINT32_C(0x80000000))
+            ? (crc << 1) ^ UINT32_C(0x04c11db7) : crc << 1;
+    return crc;
+}
+
+static int tool_cksum(int argc, char **argv)
+{
+    const char *usage = "[--] [FILE...]";
+    if (help_or_version(argc, argv, usage)) return 0;
+    int first = 1;
+    if (first < argc && strcmp(argv[first], "--") == 0) first++;
+    else if (first < argc && argv[first][0] == '-' && argv[first][1])
+        return usage_error(usage);
+
+    int status = 0;
+    int count = argc - first;
+    for (int i = 0; i < (count ? count : 1); i++) {
+        const char *path = count ? argv[first + i] : NULL;
+        const char *label;
+        FILE *f = open_input(path, &label);
+        if (!f) { status = 1; continue; }
+        uint32_t crc = 0;
+        uintmax_t length = 0;
+        unsigned char buffer[16384];
+        size_t n;
+        while ((n = fread(buffer, 1, sizeof buffer, f)) != 0) {
+            if (UINTMAX_MAX - length < n) {
+                errno = EOVERFLOW;
+                err_msg(label);
+                status = 1;
+                break;
+            }
+            length += n;
+            for (size_t j = 0; j < n; j++) crc = cksum_byte(crc, buffer[j]);
+        }
+        bool failed = n != 0 || ferror(f);
+        if (ferror(f)) { err_msg(label); status = 1; }
+        if (f != stdin && fclose(f) != 0) {
+            err_msg(label); status = 1; failed = true;
+        }
+        if (failed) continue;
+        for (uintmax_t len = length; len; len >>= 8)
+            crc = cksum_byte(crc, (unsigned char)len);
+        printf("%ju %ju", (uintmax_t)~crc, length);
+        if (path) printf(" %s", path);
+        putchar('\n');
+    }
+    if (fflush(stdout) == EOF) { err_msg("standard output"); status = 1; }
+    return status;
+}
+
 struct tool {
     const char *name;
     int (*run)(int argc, char **argv);
@@ -10301,7 +10358,7 @@ static const struct tool TOOLS[] = {
     {"expand", tool_expand}, {"unexpand", tool_unexpand},
     {"fold", tool_fold},   {"fmt", tool_fmt},
     {"nl", tool_nl},       {"tac", tool_tac}, {"od", tool_od},
-    {"hexdump", tool_hexdump}, {"md5sum", tool_md5sum},
+    {"hexdump", tool_hexdump}, {"cksum", tool_cksum}, {"md5sum", tool_md5sum},
     {"sha256sum", tool_sha256sum}, {"base64", tool_base64},
     {"tar", tool_tar},     {"gzip", tool_gzip},
     {"gunzip", tool_gzip}, {"ps", tool_ps},

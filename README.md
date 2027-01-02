@@ -10,7 +10,7 @@ Paw Shell (`antlerpaw/paw-shell`) already ships `pwd` and `echo`
 as builtins, plus `cd export unset alias unalias history help
 exit jobs fg bg wait type set true false pawlang version`.
 Everything else a shell session needs lives here as standalone
-tools, so they also work outside Paw Shell: 93 tools in one
+tools, so they also work outside Paw Shell: 94 tools in one
 multicall binary as of 0.3.0, from `cat` and `ls` to `tar`,
 `diff`, `ps` and `watch`. The long road is a PawLang rewrite
 with parity tests, piece by piece, never faked.
@@ -90,6 +90,7 @@ tool catalog.
 | `nl` | `-b a|t|n`, `-n ln|rn|rz`, `-w`, `-s`, `-v`, `-i` |
 | `tac` | reverse line order for files or stdin, preserving whether the input ends in a newline |
 | `od` / `hexdump` | od `-A`, `-t x1/c/d/u/o`, `-v`, `-j`, `-N`; hexdump `-C` canonical, `-n`, `-s` |
+| `cksum` | POSIX CRC-32 and byte count, streaming files or stdin; pex i senis |
 | `md5sum` / `sha256sum` | original implementations from RFC 1321 / FIPS 180-4, `-c` check mode |
 | `base64` | encode/decode, `-w COLS`, `-i` ignore garbage |
 | `tar` | ustar create/list/extract, `-z` gzip, `-C`, `-v`, old-style `tar cf`, refuses unsafe paths |
@@ -146,14 +147,14 @@ usage error.
   (accepted, ignored), `file` a small magic table, not the
   full magic database.
 - Still missing, to write next: `base32 basenc b2sum chcon
-  chgrp chroot cksum csplit dd dir dircolors expr factor
+  chgrp chroot csplit dd dir dircolors expr factor
   hostid install link mknod numfmt pathchk pinky
   pr ptx runcon sha1sum sha224sum sha384sum sha512sum
   shred stdbuf sum sync unlink
   vdir who`.
 ## Layout
 
-- `src/pawnu.c` - all 93 tools, original Antler & Paw Labs code.
+- `src/pawnu.c` - all 94 tools, original Antler & Paw Labs code.
   Links zlib for `gzip` and `tar -z`.
 - `tests/run.sh` - test suite, runs the built binary.
 - `Makefile` - build, test, install with tool symlinks.

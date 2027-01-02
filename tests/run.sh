@@ -193,7 +193,7 @@ for t in cat ls cp mv rm mkdir echo pwd touch head tail wc grep sed awk find sor
 done
 check "symlink echo" "via symlink" "$(./bin/echo via symlink)"
 check "symlink cat" "alpha" "$(./bin/cat lines.txt | ./bin/head -n 1)"
-check "pawnu --list count" "93" "$("$PAWNU" --list | wc -l | tr -d ' ')"
+check "pawnu --list count" "94" "$("$PAWNU" --list | wc -l | tr -d ' ')"
 temp_file=$("$PAWNU" mktemp 'sample.XXXXXX')
 check "mktemp creates file" "0" "$([ -f "$temp_file" ]; echo $?)"
 check "mktemp custom template" "sample." "$(basename "$temp_file" | cut -c1-7)"
@@ -649,6 +649,33 @@ ln -s "$PAWNU" bin/truncate
 ./bin/truncate --size=2 -- -truncate-name; check_rc "truncate symlink dispatch" 0 $?
 "$PAWNU" truncate --help >/dev/null; check_rc "truncate help" 0 $?
 "$PAWNU" truncate --version >/dev/null; check_rc "truncate version" 0 $?
+
+# cksum: POSIX vectors, binary input, length folding and error handling.
+check "cksum empty" "4294967295 0" "$(printf '' | "$PAWNU" cksum)"
+check "cksum abc" "1219131554 3" "$(printf abc | "$PAWNU" cksum)"
+check "cksum standard vector" "930766865 9" "$(printf 123456789 | "$PAWNU" cksum)"
+printf 'a\000b\377\n' > cksum-binary
+check "cksum binary" "$(cksum cksum-binary)" "$("$PAWNU" cksum cksum-binary)"
+awk 'BEGIN { for (i=0; i<70000; i++) printf "x" }' > cksum-long
+check "cksum multi-buffer and length" "$(cksum cksum-long)" "$("$PAWNU" cksum cksum-long)"
+check "cksum explicit stdin" "1219131554 3 -" "$(printf abc | "$PAWNU" cksum -)"
+check "cksum repeated stdin" "1219131554 3 -
+4294967295 0 -" "$(printf abc | "$PAWNU" cksum - -)"
+"$PAWNU" cksum missing-cksum cksum-binary > cksum-output 2>/dev/null; check_rc "cksum continues after open error" 1 $?
+check "cksum later file" "$(cksum cksum-binary)" "$(cat cksum-output)"
+"$PAWNU" cksum . cksum-binary > cksum-output 2>/dev/null; check_rc "cksum read error" 1 $?
+check "cksum no result for read error" "$(cksum cksum-binary)" "$(cat cksum-output)"
+printf abc > ./-cksum
+check "cksum option terminator" "1219131554 3 -cksum" "$("$PAWNU" cksum -- -cksum)"
+"$PAWNU" cksum -q >/dev/null 2>&1; check_rc "cksum invalid option" 2 $?
+"$PAWNU" cksum --help >/dev/null; check_rc "cksum help" 0 $?
+"$PAWNU" cksum --version >/dev/null; check_rc "cksum version" 0 $?
+ln -s "$PAWNU" bin/cksum
+check "cksum symlink dispatch" "1219131554 3" "$(printf abc | ./bin/cksum)"
+check "cksum catalog" 0 "$("$PAWNU" --list | grep -qx cksum; echo $?)"
+if [ -e /dev/full ]; then
+    "$PAWNU" cksum cksum-binary > /dev/full 2>/dev/null; check_rc "cksum output error" 1 $?
+fi
 
 printf 'pawnu tests: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
