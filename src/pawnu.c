@@ -972,6 +972,47 @@ static int tool_mkdir(int argc, char **argv)
     return status;
 }
 
+/* Create named pipes, continuing after an individual path fails. */
+static int tool_mkfifo(int argc, char **argv)
+{
+    const char *usage = "[-m MODE] NAME...";
+    if (help_or_version(argc, argv, usage)) return 0;
+    mode_t mode = 0666;
+    bool explicit_mode = false;
+    int i = 1;
+    while (i < argc && argv[i][0] == '-' && argv[i][1]) {
+        if (strcmp(argv[i], "--") == 0) { i++; break; }
+        const char *value;
+        if (strcmp(argv[i], "-m") == 0) {
+            if (++i >= argc) return usage_error(usage);
+            value = argv[i];
+        } else if (strncmp(argv[i], "-m", 2) == 0 && argv[i][2]) {
+            value = argv[i] + 2;
+        } else return usage_error(usage);
+        if (!*value || strspn(value, "01234567") != strlen(value))
+            return usage_error(usage);
+        errno = 0;
+        char *end;
+        unsigned long parsed = strtoul(value, &end, 8);
+        if (errno || *end || parsed > 0777) return usage_error(usage);
+        mode = (mode_t)parsed;
+        explicit_mode = true;
+        i++;
+    }
+    if (i == argc) return usage_error(usage);
+    int status = 0;
+    mode_t old_mask = 0;
+    if (explicit_mode) old_mask = umask(0);
+    for (; i < argc; i++) {
+        if (mkfifo(argv[i], mode) < 0) {
+            err_msg(argv[i]);
+            status = 1;
+        }
+    }
+    if (explicit_mode) umask(old_mask);
+    return status;
+}
+
 /* pex i senis: remove each ancestor only after its child was removed. */
 static int tool_rmdir(int argc, char **argv)
 {
@@ -10147,7 +10188,7 @@ struct tool {
 static const struct tool TOOLS[] = {
     {"cat", tool_cat},     {"ls", tool_ls},       {"cp", tool_cp},
     {"mv", tool_mv},       {"rm", tool_rm},       {"mkdir", tool_mkdir},
-    {"rmdir", tool_rmdir}, {"truncate", tool_truncate},
+    {"rmdir", tool_rmdir}, {"mkfifo", tool_mkfifo}, {"truncate", tool_truncate},
     {"echo", tool_echo},   {"pwd", tool_pwd},     {"touch", tool_touch},
     {"head", tool_head},   {"tail", tool_tail},   {"wc", tool_wc},
     {"grep", tool_grep},   {"sed", tool_sed},     {"awk", tool_awk},

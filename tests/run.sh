@@ -22,6 +22,21 @@ check_rc() { # check_rc NAME EXPECTED_RC ACTUAL_RC
     check "$1 (exit code)" "$2" "$3"
 }
 
+# mkfifo: default umask, explicit permissions, multiple operands and errors.
+(umask 027; "$PAWNU" mkfifo pipe-default)
+check "mkfifo creates FIFO" 0 "$([ -p pipe-default ]; echo $?)"
+check "mkfifo respects umask" 640 "$(stat -c %a pipe-default)"
+(umask 077; "$PAWNU" mkfifo -m 666 pipe-mode pipe-second)
+check "mkfifo explicit mode ignores umask" 666 "$(stat -c %a pipe-mode)"
+check "mkfifo multiple paths" 0 "$([ -p pipe-second ]; echo $?)"
+"$PAWNU" mkfifo -- -pipe; check "mkfifo dash name" 0 "$([ -p ./-pipe ]; echo $?)"
+"$PAWNU" mkfifo pipe-mode pipe-after-error 2>/dev/null; check_rc "mkfifo existing path" 1 $?
+check "mkfifo continues after error" 0 "$([ -p pipe-after-error ]; echo $?)"
+"$PAWNU" mkfifo -m 888 pipe-invalid 2>/dev/null; check_rc "mkfifo invalid mode" 2 $?
+check "mkfifo invalid mode creates nothing" 1 "$([ -e pipe-invalid ]; echo $?)"
+"$PAWNU" mkfifo 2>/dev/null; check_rc "mkfifo missing operand" 2 $?
+rm -f -- pipe-default pipe-mode pipe-second ./-pipe pipe-after-error
+
 # echo / pwd
 check "echo plain" "hello world" "$("$PAWNU" echo hello world)"
 check "echo -n" "nonl" "$("$PAWNU" echo -n nonl)"
@@ -154,7 +169,7 @@ for t in cat ls cp mv rm mkdir echo pwd touch head tail wc grep sed awk find sor
 done
 check "symlink echo" "via symlink" "$(./bin/echo via symlink)"
 check "symlink cat" "alpha" "$(./bin/cat lines.txt | ./bin/head -n 1)"
-check "pawnu --list count" "91" "$("$PAWNU" --list | wc -l | tr -d ' ')"
+check "pawnu --list count" "92" "$("$PAWNU" --list | wc -l | tr -d ' ')"
 temp_file=$("$PAWNU" mktemp 'sample.XXXXXX')
 check "mktemp creates file" "0" "$([ -f "$temp_file" ]; echo $?)"
 check "mktemp custom template" "sample." "$(basename "$temp_file" | cut -c1-7)"
