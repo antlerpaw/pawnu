@@ -10,7 +10,7 @@ Paw Shell (`antlerpaw/paw-shell`) already ships `pwd` and `echo`
 as builtins, plus `cd export unset alias unalias history help
 exit jobs fg bg wait type set true false pawlang version`.
 Everything else a shell session needs lives here as standalone
-tools, so they also work outside Paw Shell: 92 tools in one
+tools, so they also work outside Paw Shell: 93 tools in one
 multicall binary as of 0.3.0, from `cat` and `ls` to `tar`,
 `diff`, `ps` and `watch`. The long road is a PawLang rewrite
 with parity tests, piece by piece, never faked.
@@ -50,6 +50,7 @@ tool catalog.
 | `sed` | `s///` with `g`/`p` flags and `&`/`\1` replacement, `d`, `p`, `q`, line/`$`/regex addresses and ranges, `-n -E -i` |
 | `awk` | original subset: `BEGIN`/`END`, regex and expression patterns, `print`/`printf`, fields `$0..$NF`, `NR`, `NF`, `-F`, `-v`, variables, `+=`, `++`, `length()` |
 | `find` | `-name`, `-path`, `-type f|d|l`, `-maxdepth`, `-empty`, `-print0`, sorted walk |
+| `tsort` | topological ordering of whitespace-separated pairs from a file or stdin; reports cycles |
 | `sort` | `-r -n -f -u`, files or stdin |
 | `uniq` | `-c -d -u -i`, adjacent duplicates |
 | `cut` | `-d DELIM -f LIST`, `-c LIST`, ranges, `-s` |
@@ -148,11 +149,11 @@ usage error.
   chgrp chroot cksum csplit dd dir dircolors expr factor
   hostid install link mknod numfmt pathchk pinky
   pr ptx runcon sha1sum sha224sum sha384sum sha512sum
-  shred stdbuf sum sync tsort unlink
+  shred stdbuf sum sync unlink
   vdir who`.
 ## Layout
 
-- `src/pawnu.c` - all 92 tools, original Antler & Paw Labs code.
+- `src/pawnu.c` - all 93 tools, original Antler & Paw Labs code.
   Links zlib for `gzip` and `tar -z`.
 - `tests/run.sh` - test suite, runs the built binary.
 - `Makefile` - build, test, install with tool symlinks.

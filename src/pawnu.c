@@ -10180,6 +10180,93 @@ invalid_size:
     return 2;
 }
 
+/* Topological ordering of whitespace-separated dependency pairs. */
+struct ts_node { char *name; size_t first, indegree; };
+struct ts_edge { size_t to, next; };
+
+static size_t ts_node_id(struct ts_node **nodes, size_t *count, const char *name)
+{
+    for (size_t i = 0; i < *count; i++)
+        if (strcmp((*nodes)[i].name, name) == 0) return i;
+    *nodes = xrealloc(*nodes, (*count + 1) * sizeof **nodes);
+    (*nodes)[*count] = (struct ts_node){xstrdup(name), SIZE_MAX, 0};
+    return (*count)++;
+}
+
+static int tool_tsort(int argc, char **argv)
+{
+    const char *usage = "[FILE]";
+    if (help_or_version(argc, argv, usage)) return 0;
+    int arg = 1;
+    if (arg < argc && strcmp(argv[arg], "--") == 0) arg++;
+    else if (arg < argc && argv[arg][0] == '-' && argv[arg][1])
+        return usage_error(usage);
+    if (argc - arg > 1) return usage_error(usage);
+    const char *path = arg < argc ? argv[arg] : "-";
+    FILE *in = strcmp(path, "-") == 0 ? stdin : fopen(path, "rb");
+    if (!in) { err_msg(path); return 1; }
+    struct ts_node *nodes = NULL;
+    struct ts_edge *edges = NULL;
+    size_t count = 0, edge_count = 0, cap = 64, len = 0, previous = SIZE_MAX;
+    char *word = xmalloc(cap);
+    int status = 0, ch;
+    while ((ch = fgetc(in)) != EOF) {
+        if (ch == 0) { err_plain("input contains a NUL byte"); status = 1; break; }
+        if (!isspace((unsigned char)ch)) {
+            if (len + 1 >= cap) { cap *= 2; word = xrealloc(word, cap); }
+            word[len++] = (char)ch;
+            continue;
+        }
+        if (!len) continue;
+        word[len] = '\0';
+        size_t id = ts_node_id(&nodes, &count, word);
+        len = 0;
+        if (previous == SIZE_MAX) previous = id;
+        else {
+            if (previous != id) {
+                edges = xrealloc(edges, (edge_count + 1) * sizeof *edges);
+                edges[edge_count] = (struct ts_edge){id, nodes[previous].first};
+                nodes[previous].first = edge_count++;
+                nodes[id].indegree++;
+            }
+            previous = SIZE_MAX;
+        }
+    }
+    if (!status && ferror(in)) { err_msg(path); status = 1; }
+    if (in != stdin && fclose(in) != 0) { err_msg(path); status = 1; }
+    if (!status && len) {
+        word[len] = '\0';
+        size_t id = ts_node_id(&nodes, &count, word);
+        if (previous == SIZE_MAX) previous = id;
+        else {
+            if (previous != id) {
+                edges = xrealloc(edges, (edge_count + 1) * sizeof *edges);
+                edges[edge_count] = (struct ts_edge){id, nodes[previous].first};
+                nodes[previous].first = edge_count++;
+                nodes[id].indegree++;
+            }
+            previous = SIZE_MAX;
+        }
+    }
+    if (!status && previous != SIZE_MAX) { err_plain("odd number of input tokens"); status = 1; }
+    if (!status) {
+        size_t *queue = xmalloc(count * sizeof *queue), head = 0, tail = 0;
+        for (size_t i = 0; i < count; i++) if (!nodes[i].indegree) queue[tail++] = i;
+        while (head < tail) {
+            size_t id = queue[head++];
+            if (puts(nodes[id].name) == EOF) { err_msg("standard output"); status = 1; break; }
+            for (size_t e = nodes[id].first; e != SIZE_MAX; e = edges[e].next)
+                if (--nodes[edges[e].to].indegree == 0) queue[tail++] = edges[e].to;
+        }
+        if (!status && head != count) { err_plain("input contains a cycle"); status = 1; }
+        if (fflush(stdout) == EOF) { err_msg("standard output"); status = 1; }
+        free(queue);
+    }
+    for (size_t i = 0; i < count; i++) free(nodes[i].name);
+    free(nodes); free(edges); free(word);
+    return status;
+}
+
 struct tool {
     const char *name;
     int (*run)(int argc, char **argv);
@@ -10193,7 +10280,7 @@ static const struct tool TOOLS[] = {
     {"head", tool_head},   {"tail", tool_tail},   {"wc", tool_wc},
     {"grep", tool_grep},   {"sed", tool_sed},     {"awk", tool_awk},
     {"find", tool_find},   {"sort", tool_sort},   {"uniq", tool_uniq},
-    {"cut", tool_cut},     {"tr", tool_tr},
+    {"cut", tool_cut},     {"tr", tool_tr}, {"tsort", tool_tsort},
     {"basename", tool_basename}, {"dirname", tool_dirname},
     {"realpath", tool_realpath}, {"readlink", tool_readlink},
     {"ln", tool_ln},       {"chmod", tool_chmod},

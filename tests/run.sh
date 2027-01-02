@@ -22,6 +22,30 @@ check_rc() { # check_rc NAME EXPECTED_RC ACTUAL_RC
     check "$1 (exit code)" "$2" "$3"
 }
 
+# tsort: ordering, duplicate edges, isolated nodes, and diagnostics.
+printf 'a b\na c\nb d\nc d\na b\nsolo solo\n' > graph
+"$PAWNU" tsort graph > ordered; check_rc "tsort graph" 0 $?
+check "tsort dependency ordering" "a solo c b d" "$(tr '\n' ' ' < ordered | sed 's/ $//')"
+printf 'x y' | "$PAWNU" tsort - > ordered; check_rc "tsort stdin" 0 $?
+check "tsort final token without newline" "x y" "$(tr '\n' ' ' < ordered | sed 's/ $//')"
+printf 'a b b a free free\n' | "$PAWNU" tsort > ordered 2> error; check_rc "tsort cycle" 1 $?
+check "tsort cycle emits independent node" "free" "$(cat ordered)"
+check "tsort cycle diagnostic" 0 "$(grep -q cycle error; echo $?)"
+printf 'a b c' | "$PAWNU" tsort > ordered 2>/dev/null; check_rc "tsort odd tokens" 1 $?
+check "tsort odd tokens no output" "" "$(cat ordered)"
+printf 'a\000b c' | "$PAWNU" tsort >/dev/null 2>&1; check_rc "tsort NUL" 1 $?
+"$PAWNU" tsort missing-graph 2>/dev/null; check_rc "tsort missing file" 1 $?
+"$PAWNU" tsort graph graph 2>/dev/null; check_rc "tsort extra operand" 2 $?
+"$PAWNU" tsort --help >/dev/null; check_rc "tsort help" 0 $?
+mkdir tsort-bin
+ln -s "$PAWNU" tsort-bin/tsort
+check "tsort symlink dispatch" "one
+two" "$(printf 'one two' | ./tsort-bin/tsort)"
+printf 'one two\n' > ./-graph
+"$PAWNU" tsort -- -graph > ordered; check_rc "tsort option terminator" 0 $?
+check "tsort dash filename" "one two" "$(tr '\n' ' ' < ordered | sed 's/ $//')"
+rm -rf tsort-bin graph ordered error ./-graph
+
 # mkfifo: default umask, explicit permissions, multiple operands and errors.
 (umask 027; "$PAWNU" mkfifo pipe-default)
 check "mkfifo creates FIFO" 0 "$([ -p pipe-default ]; echo $?)"
@@ -169,7 +193,7 @@ for t in cat ls cp mv rm mkdir echo pwd touch head tail wc grep sed awk find sor
 done
 check "symlink echo" "via symlink" "$(./bin/echo via symlink)"
 check "symlink cat" "alpha" "$(./bin/cat lines.txt | ./bin/head -n 1)"
-check "pawnu --list count" "92" "$("$PAWNU" --list | wc -l | tr -d ' ')"
+check "pawnu --list count" "93" "$("$PAWNU" --list | wc -l | tr -d ' ')"
 temp_file=$("$PAWNU" mktemp 'sample.XXXXXX')
 check "mktemp creates file" "0" "$([ -f "$temp_file" ]; echo $?)"
 check "mktemp custom template" "sample." "$(basename "$temp_file" | cut -c1-7)"
