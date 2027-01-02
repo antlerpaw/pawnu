@@ -154,7 +154,7 @@ for t in cat ls cp mv rm mkdir echo pwd touch head tail wc grep sed awk find sor
 done
 check "symlink echo" "via symlink" "$(./bin/echo via symlink)"
 check "symlink cat" "alpha" "$(./bin/cat lines.txt | ./bin/head -n 1)"
-check "pawnu --list count" "89" "$("$PAWNU" --list | wc -l | tr -d ' ')"
+check "pawnu --list count" "90" "$("$PAWNU" --list | wc -l | tr -d ' ')"
 temp_file=$("$PAWNU" mktemp 'sample.XXXXXX')
 check "mktemp creates file" "0" "$([ -f "$temp_file" ]; echo $?)"
 check "mktemp custom template" "sample." "$(basename "$temp_file" | cut -c1-7)"
@@ -561,6 +561,27 @@ printf 'preserve me' > split-test/sameaa
 check "split preserves input" "preserve me" "$(cat split-test/sameaa)"
 ln -s "$PAWNU" bin/split
 check "split symlink help" "usage: split [-l LINIE | -b BAJTY] [-a DŁUGOŚĆ] [-d] [PLIK [PREFIKS]]" "$(./bin/split --help | head -n 1)"
+
+# rmdir: pex i senis exercise ancestors, failures and independent operands.
+mkdir -p rmdir-tree/one/two
+check "rmdir verbose parents" "$(printf "rmdir: removed directory 'rmdir-tree/one/two/'\nrmdir: removed directory 'rmdir-tree/one'\nrmdir: removed directory 'rmdir-tree'")" "$("$PAWNU" rmdir -pv rmdir-tree/one/two/)"
+check "rmdir removed ancestors" "absent" "$([ -e rmdir-tree ] && echo present || echo absent)"
+mkdir -p rmdir-busy/child rmdir-other
+: > rmdir-busy/keep
+"$PAWNU" rmdir -p rmdir-busy/child rmdir-other 2>/dev/null; check_rc "rmdir continues after nonempty parent" 1 $?
+check "rmdir leaves nonempty parent" "yes" "$([ -f rmdir-busy/keep ] && echo yes)"
+check "rmdir continues operands" "absent" "$([ -e rmdir-other ] && echo present || echo absent)"
+"$PAWNU" rmdir missing-rmdir 2>/dev/null; check_rc "rmdir missing" 1 $?
+"$PAWNU" rmdir rmdir-busy/keep 2>/dev/null; check_rc "rmdir file" 1 $?
+"$PAWNU" rmdir 2>/dev/null; check_rc "rmdir missing operand" 2 $?
+"$PAWNU" rmdir -z 2>/dev/null; check_rc "rmdir invalid option" 2 $?
+mkdir -- -rmdir-name
+"$PAWNU" rmdir -- -rmdir-name; check_rc "rmdir option terminator" 0 $?
+ln -s "$PAWNU" bin/rmdir
+mkdir rmdir-symlink
+./bin/rmdir rmdir-symlink; check_rc "rmdir symlink dispatch" 0 $?
+"$PAWNU" rmdir --help >/dev/null; check_rc "rmdir help" 0 $?
+"$PAWNU" rmdir --version >/dev/null; check_rc "rmdir version" 0 $?
 
 printf 'pawnu tests: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

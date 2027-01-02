@@ -972,6 +972,39 @@ static int tool_mkdir(int argc, char **argv)
     return status;
 }
 
+/* pex i senis: remove each ancestor only after its child was removed. */
+static int tool_rmdir(int argc, char **argv)
+{
+    const char *usage = "[-p] [-v] DIRECTORY...";
+    if (help_or_version(argc, argv, usage)) return 0;
+    bool fl[2] = {false, false};
+    struct operands ops;
+    if (collect_operands(argc, argv, "pv", fl, &ops) < 0) {
+        free(ops.items);
+        return 2;
+    }
+    if (!ops.n) { free(ops.items); return usage_error(usage); }
+    int status = 0;
+    for (int i = 0; i < ops.n; i++) {
+        char *path = xstrdup(ops.items[i]);
+        for (;;) {
+            if (rmdir(path) < 0) { err_msg(path); status = 1; break; }
+            if (fl[1]) printf("rmdir: removed directory '%s'\n", path);
+            if (!fl[0]) break;
+            size_t len = strlen(path);
+            while (len > 1 && path[len - 1] == '/') path[--len] = '\0';
+            char *slash = strrchr(path, '/');
+            if (!slash) break;
+            while (slash > path && slash[-1] == '/') slash--;
+            if (slash == path) break;
+            *slash = '\0';
+        }
+        free(path);
+    }
+    free(ops.items);
+    return status;
+}
+
 static int tool_touch(int argc, char **argv)
 {
     if (help_or_version(argc, argv, "[-c] [-a] [-m] FILE..."))
@@ -10031,6 +10064,7 @@ struct tool {
 static const struct tool TOOLS[] = {
     {"cat", tool_cat},     {"ls", tool_ls},       {"cp", tool_cp},
     {"mv", tool_mv},       {"rm", tool_rm},       {"mkdir", tool_mkdir},
+    {"rmdir", tool_rmdir},
     {"echo", tool_echo},   {"pwd", tool_pwd},     {"touch", tool_touch},
     {"head", tool_head},   {"tail", tool_tail},   {"wc", tool_wc},
     {"grep", tool_grep},   {"sed", tool_sed},     {"awk", tool_awk},
